@@ -16,7 +16,7 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 ## Architecture
 
 ### Layers
-- `src/engine`: pure TypeScript simulation. No React (lint-enforced) and no three imports in `core`, `sim` or `procgen`, so these run in Node tests and workers.
+- `src/engine`: pure TypeScript simulation. No React (enforced by a test) and no three imports in `core`, `sim` or `procgen`, so these run in Node tests and workers.
 - `src/render`: three.js objects, shaders and passes. Reads engine state.
 - `src/ui` and `src/app`: React HUD, panels and canvas mounting.
 - One `useFrame` runs in fixed order: input → time → ephemeris → camera/frame switch → streaming → camera-relative transforms → render passes.
@@ -44,7 +44,7 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 **Cost:** writing depth per fragment disables early depth rejection, which hurts most on phones. We limit overdraw, and keep depth behind one module so reversed-Z can be trialled later where supported.
 
 ### Determinism
-- Seed = integer hash (universe seed, sector x/y/z, object index, purpose) feeding a small PCG generator. Lint bans `Math.random`.
+- Seed = integer hash (universe seed, sector x/y/z, object index, purpose) feeding a small PCG generator. A test bans `Math.random`.
 - `Math.sin`, `exp` and `log` can differ between browsers, so generation uses integer operations, basic arithmetic, `sqrt` and our own approximations.
 - Terrain height is computed on the CPU only and shared by mesh and collision. Shader noise is purely cosmetic.
 - Shared URLs include a generator version, so old links warn instead of silently landing elsewhere.
@@ -121,7 +121,7 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 3. **Terrain cracks and hitches.** Mitigation: exact shared-edge maths and capped uploads per frame.
 4. **Shader differences between GPUs,** especially iOS. Mitigation: `highp` throughout, half-float fallbacks, visible shader errors.
 5. **Data licensing and accuracy.** Mitigation: each file enters with its `CREDITS.md` entry; values without a source show "Unknown".
-6. **Dependency drift.** Mitigation: exact versions and a lockfile.
+6. **Dependency drift.** Mitigation: exact versions and a lockfile. Linting uses `oxlint`, because `typescript-eslint` does not support TypeScript 7 yet.
 
 ## Defaults I chose (say so if you disagree)
 - WebGL2, not WebGPU, because you asked for GLSL and `postprocessing`.
