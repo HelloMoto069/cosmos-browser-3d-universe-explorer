@@ -3,6 +3,7 @@ import { copyQuat, lookRotation, normalizeQuat, quat, setQuat, type Quatd } from
 import { addScaled, cross, dot, length, normalize, scale, set, vec3, type Vec3d } from '../core/vec3d';
 
 const UP: Vec3d = { x: 0, y: 1, z: 0 };
+const ORIGIN: Vec3d = { x: 0, y: 0, z: 0 };
 
 const smooth = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
@@ -106,5 +107,24 @@ export class GoTo {
       addScaled(this.direction, this.direction, b, Math.sin(amount * angle) / s);
     }
     normalize(this.direction, this.direction);
+  }
+}
+
+/** Turns on the spot to face a direction that may keep changing. */
+export class LookAt {
+  private elapsed = 0;
+  private readonly start = quat();
+  private readonly target = quat();
+
+  constructor(t: Traveller) {
+    copyQuat(this.start, t.orientation);
+  }
+
+  /** `offset` runs from the traveller to the target. Returns true when done. */
+  step(t: Traveller, offset: Vec3d, dt: number): boolean {
+    this.elapsed += dt;
+    lookRotation(this.target, ORIGIN, offset, UP);
+    slerp(t.orientation, this.start, this.target, smooth(this.elapsed / 1.4));
+    return this.elapsed >= 1.4;
   }
 }

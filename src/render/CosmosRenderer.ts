@@ -1,8 +1,10 @@
 import { PerspectiveCamera, Scene, type WebGLRenderer } from 'three';
 import type { Engine } from '../engine/Engine';
 import { MAIN_FAR, MAIN_NEAR } from '../engine/core/depth';
+import { LabelLayer } from './LabelLayer';
 import { ResourceTracker } from './ResourceTracker';
 import { SolarView } from './SolarView';
+import { StarsView } from './stars/StarsView';
 import { TestSceneView } from './TestSceneView';
 import { TestStarsView } from './TestStarsView';
 import type { DisplayOptions } from './view';
@@ -32,7 +34,11 @@ export class CosmosRenderer {
   private readonly resources = new ResourceTracker();
   private readonly solar: SolarView | null;
   private readonly test: TestSceneView | null;
-  private readonly stars: TestStarsView;
+  private readonly testStars: TestStarsView | null;
+  /** Null until the star file has loaded. */
+  private stars: StarsView | null = null;
+  private readonly labels: LabelLayer | null;
+  private faintest = 6.5;
   private readonly gl: WebGLRenderer;
   private readonly engine: Engine;
 
@@ -42,7 +48,8 @@ export class CosmosRenderer {
     gl.autoClear = false;
     gl.info.autoReset = false;
     gl.setClearColor(0x020308, 1);
-    this.stars = new TestStarsView(this.background, engine, this.resources);
+    this.testStars = engine.test ? new TestStarsView(this.background, engine, this.resources) : null;
+    this.labels = engine.solar ? new LabelLayer(gl.domElement.parentElement ?? document.body) : null;
     this.solar = engine.solar ? new SolarView(gl, this.main, engine.solar, this.resources, detail) : null;
     this.test = engine.test ? new TestSceneView(this.main, engine.test.objects, this.resources) : null;
   }
@@ -52,8 +59,8 @@ export class CosmosRenderer {
     if (width <= 0 || height <= 0) return;
     engine.aspect = width / height;
     const size = { width, height, focal: height * FOCAL_PER_HEIGHT };
-    this.stars.update(engine, gl.getPixelRatio());
-    this.solar?.update(engine, size, gl.getPixelRatio(), options, seconds);
+    this.testStars?.update(engine, gl.getPixelRatio());
+    if (this.solar) this.drawSpace(this.solar, size, options, seconds);
     this.test?.update(engine);
     const q = engine.camera.orientation;
     for (const camera of [this.backgroundCamera, this.mainCamera]) {
@@ -70,9 +77,30 @@ export class CosmosRenderer {
     gl.render(this.main, this.mainCamera);
   }
 
-  /** The body at a point on the canvas, in CSS pixels. */
+  /** The body or star at a point on the canvas, in CSS pixels. */
   pick(x: number, y: number): string | null {
-    return this.solar?.pick(x, y) ?? null;
+    const id = this.labels?.pick(x, y) ?? null;
+    if (id || !this.solar || !this.stars || this.labels?.blocks(x, y)) return id;
+    return this.stars.pick(this.engine, this.solar.view, x, y, this.faintest);
+  }
+
+  private drawSpace(
+    solar: SolarView,
+    size: { width: number; height: number; focal: number },
+    options: DisplayOptions,
+    seconds: number,
+  ): void {
+    const { engine, gl, main, background, resources } = this;
+    const { faintest } = options;
+    this.faintest = faintest;
+    solar.update(engine, size, gl.getPixelRatio(), options, seconds);
+    if (!this.stars && engine.catalog) this.stars = new StarsView(background, main, engine.catalog, resources);
+    this.stars?.update(engine, solar.view, faintest, options.constellations, gl.getPixelRatio());
+    const markers = [
+      ...solar.markers(faintest),
+      ...(this.stars?.markers(engine, solar.view, faintest) ?? []),
+    ];
+    this.labels?.update(markers, size, engine.targetId, options.labels);
   }
 
   stats(): RenderStats {
@@ -92,6 +120,7 @@ export class CosmosRenderer {
 
   dispose(): void {
     this.solar?.dispose();
+    this.labels?.dispose();
     this.resources.dispose();
     this.background.clear();
     this.main.clear();

@@ -15,6 +15,7 @@ const DOUBLE_TAP_MS = 350;
 const KEY_COMMANDS: Record<string, Command> = {
   KeyX: { type: 'stop' },
   KeyG: { type: 'goTo' },
+  KeyV: { type: 'lookAt' },
   Space: { type: 'togglePause' },
   Comma: { type: 'changeRate', steps: -1 },
   Period: { type: 'changeRate', steps: 1 },

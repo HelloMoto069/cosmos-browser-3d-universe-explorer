@@ -20,7 +20,7 @@ export function Hud({ engine }: { engine: Engine }) {
   if (!hud) return null;
   const [speed, speedUnit] = formatSpeed(hud.speed);
   const [cruise, cruiseUnit] = formatSpeed(10 ** hud.logSpeed);
-  const [distance, distanceUnit] = formatDistance(hud.distance);
+  const [distance, distanceUnit] = hud.distance === null ? ['Unknown', ''] : formatDistance(hud.distance);
 
   return (
     <footer className="hud">

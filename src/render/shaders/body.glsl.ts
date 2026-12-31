@@ -140,6 +140,10 @@ export const sunFragment = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec3 uColor;
 uniform float uHasMap;
+/** Added light, so the Sun's map reads as glowing. */
+uniform vec3 uLift;
+/** How much each colour darkens towards the edge. */
+uniform vec3 uLimb;
 varying vec3 vNormalF;
 varying vec3 vToEye;
 varying vec2 vUv;
@@ -147,9 +151,8 @@ void main() {
   #include <logdepthbuf_fragment>
   float mu = max(dot(normalize(vNormalF), normalize(vToEye)), 0.0);
   vec3 surface = mix(uColor, texture2D(uMap, vUv).rgb, uHasMap);
-  // Darker and redder towards the edge.
-  vec3 limb = 1.0 - vec3(0.45, 0.62, 0.8) * (1.0 - mu);
-  gl_FragColor = vec4((surface * 0.9 + vec3(0.30, 0.20, 0.09)) * limb * 1.15, 1.0);
+  vec3 limb = 1.0 - uLimb * (1.0 - mu);
+  gl_FragColor = vec4((surface * 0.9 + uLift) * limb * 1.15, 1.0);
   #include <colorspace_fragment>
 }
 `;
@@ -176,13 +179,14 @@ export const glowFragment = /* glsl */ `
 #include <logdepthbuf_pars_fragment>
 /** The disc's share of the glow's half-width. */
 uniform float uDisc;
+uniform vec3 uTint;
 varying vec2 vAt;
 void main() {
   #include <logdepthbuf_fragment>
   float r = length(vAt);
   float beyond = max(r - uDisc, 0.0) / (1.0 - uDisc);
   float glow = pow(max(1.0 - beyond, 0.0), 5.0) * 0.7;
-  gl_FragColor = vec4(vec3(1.0, 0.82, 0.58) * glow, 1.0);
+  gl_FragColor = vec4(uTint * glow, 1.0);
 }
 `;
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
-import type { Body } from '../engine/solarSystem';
+import { Places } from './Places';
 import { formatMB, formatStep } from './format';
 import { useUi, type PanelId } from './store';
 
@@ -30,65 +30,12 @@ export function Panels({ engine }: { engine: Engine }) {
       </nav>
       {panel && (
         <section id="panel" className="panel" aria-label={TABS.find((t) => t.id === panel)?.label}>
-          {panel === 'places' && (engine.solar ? <Bodies engine={engine} bodies={engine.solar.bodies} /> : <Sites engine={engine} />)}
+          {panel === 'places' && (engine.solar ? <Places engine={engine} bodies={engine.solar.bodies} /> : <Sites engine={engine} />)}
           {panel === 'controls' && <Controls engine={engine} />}
           {panel === 'debug' && <Debug />}
         </section>
       )}
     </aside>
-  );
-}
-
-function Bodies({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
-  const target = useUi((s) => s.hud?.targetId);
-  const orbits = useUi((s) => s.orbits);
-  const labels = useUi((s) => s.labels);
-  const setDisplay = useUi((s) => s.setDisplay);
-  const button = (b: Body) => (
-    <button
-      type="button"
-      aria-current={target === b.id}
-      onClick={() => engine.dispatch({ type: 'select', id: b.id })}
-      onDoubleClick={() => engine.dispatch({ type: 'goTo', id: b.id })}
-    >
-      {b.name}
-    </button>
-  );
-  return (
-    <>
-      <ul className="bodies">
-        {bodies
-          .filter((b) => b.kind !== 'moon')
-          .map((b) => {
-            const moons = bodies.filter((m) => m.parent === b && m.kind === 'moon');
-            return (
-              <li key={b.id}>
-                {button(b)}
-                {moons.length > 0 && (
-                  <ul>
-                    {moons.map((m) => (
-                      <li key={m.id}>{button(m)}</li>
-                    ))}
-                  </ul>
-                )}
-              </li>
-            );
-          })}
-      </ul>
-      <div className="switches">
-        <label className="switch">
-          <input type="checkbox" checked={orbits} onChange={(e) => setDisplay({ orbits: e.target.checked })} />
-          <strong>Orbits</strong>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={labels} onChange={(e) => setDisplay({ labels: e.target.checked })} />
-          <strong>Names</strong>
-        </label>
-      </div>
-      <p className="note">
-        Sizes, distances and positions are real. The background stars are procedural placeholders until Phase 3.
-      </p>
-    </>
   );
 }
 
@@ -132,6 +79,7 @@ function Sites({ engine }: { engine: Engine }) {
 const KEYS: [string, string][] = [
   ['Click', 'Select'],
   ['Double-click or G', 'Go there'],
+  ['V', 'Turn to the selection'],
   ['Drag', 'Look around'],
   ['W A S D', 'Forward, left, back, right'],
   ['R / F', 'Up / down'],

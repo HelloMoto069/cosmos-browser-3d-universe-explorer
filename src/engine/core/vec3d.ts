@@ -27,6 +27,7 @@ export const cross = (out: Vec3d, a: Vec3d, b: Vec3d): Vec3d =>
   set(out, a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
 export const length = (a: Vec3d): number => Math.sqrt(dot(a, a));
 
+export const distance = (a: Vec3d, b: Vec3d): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 export function normalize(out: Vec3d, a: Vec3d): Vec3d {
   const l = length(a);
   return l > 0 ? scale(out, a, 1 / l) : set(out, 0, 0, 0);

@@ -1,0 +1,181 @@
+{
+ "source": "Rows copied from HYG v4.1 (CC BY-SA 4.0)",
+ "stars": [
+  {
+   "name": "β Phe",
+   "hip": 5165,
+   "raHours": 1.101407,
+   "dec": -46.718414,
+   "parsecs": 100000.0,
+   "magnitude": 3.32,
+   "absolute": -16.68,
+   "colorIndex": 0.885,
+   "spectral": "G8IIIvar"
+  },
+  {
+   "name": "Polaris",
+   "hip": 11767,
+   "raHours": 2.52975,
+   "dec": 89.264109,
+   "parsecs": 132.626,
+   "magnitude": 1.97,
+   "absolute": -3.643,
+   "colorIndex": 0.636,
+   "spectral": "F7:Ib-IIv SB"
+  },
+  {
+   "name": "Rigel",
+   "hip": 24436,
+   "raHours": 5.242298,
+   "dec": -8.20164,
+   "parsecs": 264.5503,
+   "magnitude": 0.18,
+   "absolute": -6.933,
+   "colorIndex": -0.03,
+   "spectral": "B8Ia"
+  },
+  {
+   "name": "Betelgeuse",
+   "hip": 27989,
+   "raHours": 5.919529,
+   "dec": 7.407063,
+   "parsecs": 152.6718,
+   "magnitude": 0.45,
+   "absolute": -5.469,
+   "colorIndex": 1.5,
+   "spectral": "M2Ib"
+  },
+  {
+   "name": "Canopus",
+   "hip": 30438,
+   "raHours": 6.399195,
+   "dec": -52.69566,
+   "parsecs": 94.7867,
+   "magnitude": -0.62,
+   "absolute": -5.504,
+   "colorIndex": 0.164,
+   "spectral": "F0Ib"
+  },
+  {
+   "name": "Sirius",
+   "hip": 32349,
+   "raHours": 6.752481,
+   "dec": -16.716116,
+   "parsecs": 2.6371,
+   "magnitude": -1.44,
+   "absolute": 1.454,
+   "colorIndex": 0.009,
+   "spectral": "A0m..."
+  },
+  {
+   "name": "Dubhe",
+   "hip": 54061,
+   "raHours": 11.062155,
+   "dec": 61.751033,
+   "parsecs": 37.679,
+   "magnitude": 1.81,
+   "absolute": -1.07,
+   "colorIndex": 1.061,
+   "spectral": "F7V comp"
+  },
+  {
+   "name": "Alkaid",
+   "hip": 67301,
+   "raHours": 13.792354,
+   "dec": 49.313265,
+   "parsecs": 31.8674,
+   "magnitude": 1.85,
+   "absolute": -0.667,
+   "colorIndex": -0.099,
+   "spectral": "B3V SB"
+  },
+  {
+   "name": "Arcturus",
+   "hip": 69673,
+   "raHours": 14.26103,
+   "dec": 19.18241,
+   "parsecs": 11.2575,
+   "magnitude": -0.05,
+   "absolute": -0.307,
+   "colorIndex": 1.239,
+   "spectral": "K2IIIp"
+  },
+  {
+   "name": "Proxima Centauri",
+   "hip": 70890,
+   "raHours": 14.495985,
+   "dec": -62.679485,
+   "parsecs": 1.2959,
+   "magnitude": 11.01,
+   "absolute": 15.447,
+   "colorIndex": 1.807,
+   "spectral": "M5Ve"
+  },
+  {
+   "name": "Toliman",
+   "hip": 71681,
+   "raHours": 14.660346,
+   "dec": -60.8383,
+   "parsecs": 1.3248,
+   "magnitude": 1.35,
+   "absolute": 5.739,
+   "colorIndex": 0.9,
+   "spectral": "K1V"
+  },
+  {
+   "name": "Rigil Kentaurus",
+   "hip": 71683,
+   "raHours": 14.660765,
+   "dec": -60.833976,
+   "parsecs": 1.3248,
+   "magnitude": -0.01,
+   "absolute": 4.379,
+   "colorIndex": 0.71,
+   "spectral": "G2V"
+  },
+  {
+   "name": "Antares",
+   "hip": 80763,
+   "raHours": 16.490128,
+   "dec": -26.432002,
+   "parsecs": 169.7793,
+   "magnitude": 1.06,
+   "absolute": -5.089,
+   "colorIndex": 1.865,
+   "spectral": "M1Ib + B2.5V"
+  },
+  {
+   "name": "Barnard's Star",
+   "hip": 87937,
+   "raHours": 17.963472,
+   "dec": 4.693388,
+   "parsecs": 1.8238,
+   "magnitude": 9.54,
+   "absolute": 13.235,
+   "colorIndex": 1.57,
+   "spectral": "sdM4"
+  },
+  {
+   "name": "Vega",
+   "hip": 91262,
+   "raHours": 18.61564,
+   "dec": 38.783692,
+   "parsecs": 7.6787,
+   "magnitude": 0.03,
+   "absolute": 0.604,
+   "colorIndex": -0.001,
+   "spectral": "A0Vvar"
+  },
+  {
+   "name": "Deneb",
+   "hip": 102098,
+   "raHours": 20.690532,
+   "dec": 45.280338,
+   "parsecs": 432.9004,
+   "magnitude": 1.25,
+   "absolute": -6.932,
+   "colorIndex": 0.092,
+   "spectral": "A2Ia"
+  }
+ ]
+}

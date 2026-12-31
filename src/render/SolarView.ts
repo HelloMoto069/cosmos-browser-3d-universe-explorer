@@ -3,22 +3,28 @@ import type { Engine } from '../engine/Engine';
 import { cameraRelative } from '../engine/core/floatingOrigin';
 import { rotateInverse } from '../engine/core/quatd';
 import { length, vec3 } from '../engine/core/vec3d';
+import { PARSEC } from '../engine/core/units';
+import { apparentMagnitude } from '../engine/stars/starPhysics';
 import type { SolarSystem } from '../engine/solarSystem';
 import { BodiesView } from './BodiesView';
 import { BodyDots } from './BodyDots';
-import { LabelLayer } from './LabelLayer';
 import { OrbitLines } from './OrbitLines';
 import type { ResourceTracker } from './ResourceTracker';
 import { TextureStore } from './TextureStore';
-import { smoothstep, type DisplayOptions, type FrameView } from './view';
+import { smoothstep, type DisplayOptions, type FrameView, type Marker } from './view';
+
+const RANK = { star: 1, planet: 2, moon: 3 } as const;
+const PICK_REACH = 16;
+/** The Sun's absolute magnitude in the star catalogue. */
+const SUN_MAGNITUDE = 4.85;
 
 export class SolarView {
   readonly textures: TextureStore;
   private readonly bodies: BodiesView;
   private readonly orbits: OrbitLines;
   private readonly dots: BodyDots;
-  private readonly labels: LabelLayer;
-  private readonly view: FrameView;
+  private readonly markerList: Marker[];
+  readonly view: FrameView;
   private readonly local = vec3();
 
   constructor(gl: WebGLRenderer, scene: Scene, solar: SolarSystem, resources: ResourceTracker, detail: 'low' | 'high') {
@@ -27,7 +33,6 @@ export class SolarView {
     this.bodies = new BodiesView(scene, solar.bodies, this.textures, resources, maxWidth);
     this.orbits = new OrbitLines(scene, solar.bodies, resources);
     this.dots = new BodyDots(scene, solar.bodies, resources);
-    this.labels = new LabelLayer(gl.domElement.parentElement ?? document.body, solar.bodies);
     this.view = {
       width: 1,
       height: 1,
@@ -43,6 +48,18 @@ export class SolarView {
         separation: 1,
       })),
     };
+    this.markerList = solar.bodies.map((b) => ({
+      id: b.id,
+      name: b.name,
+      kind: b.kind,
+      rank: RANK[b.kind],
+      x: 0,
+      y: 0,
+      distance: 1,
+      pixelRadius: 0,
+      show: false,
+      reach: 0,
+    }));
   }
 
   update(
@@ -57,16 +74,25 @@ export class SolarView {
     this.bodies.update(engine, this.view, seconds);
     this.orbits.update(engine, this.view, options.orbits);
     this.dots.update(this.view, pixelRatio);
-    this.labels.update(this.view, engine.targetId, options.labels);
   }
 
-  pick(x: number, y: number): string | null {
-    return this.labels.pick(this.view, x, y);
+  /** `faintest` hides the Sun's name where the Sun itself is too dim to see. */
+  markers(faintest: number): Marker[] {
+    this.view.bodies.forEach((v, i) => {
+      const m = this.markerList[i]!;
+      m.x = v.x;
+      m.y = v.y;
+      m.distance = v.distance;
+      m.pixelRadius = v.pixelRadius;
+      const bright = v.body.kind !== 'star' || apparentMagnitude(SUN_MAGNITUDE, v.distance / PARSEC) < faintest;
+      m.show = v.ahead && v.separation > 0.9 && bright;
+      m.reach = v.separation > 0.5 && bright ? PICK_REACH : 0;
+    });
+    return this.markerList;
   }
 
   dispose(): void {
     this.textures.dispose();
-    this.labels.dispose();
   }
 
   private measure(engine: Engine): void {
@@ -85,7 +111,7 @@ export class SolarView {
       v.y = v.ahead ? height / 2 + (p.y / p.z) * focal : 0;
     }
     for (const v of bodies) {
-      if (v.body.kind !== 'moon') continue;
+      if (v.body.kind === 'star') continue;
       const parent = bodies.find((o) => o.body === v.body.parent)!;
       const orbit = ((v.body.ellipse?.a ?? 0) * 1e3 * focal) / Math.max(parent.distance, 1);
       v.separation = Math.max(smoothstep(12, 30, orbit), smoothstep(1, 4, v.pixelRadius));

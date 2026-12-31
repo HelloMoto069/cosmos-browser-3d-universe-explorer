@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Engine } from '../engine/Engine';
 import { Hud } from '../ui/Hud';
 import { InfoCard } from '../ui/InfoCard';
@@ -6,6 +6,7 @@ import { Panels } from '../ui/Panels';
 import { useUi } from '../ui/store';
 import { TouchStick } from '../ui/TouchStick';
 import { CosmosCanvas } from './CosmosCanvas';
+import { loadStars } from './loadStars';
 import { ErrorScreen, LoadingScreen } from './Screens';
 
 const UNIVERSE_SEED = 'cosmos-1';
@@ -22,6 +23,21 @@ export function App() {
   const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD));
   const ready = useUi((s) => s.hud !== null);
   const fatal = useUi((s) => s.fatal);
+
+  useEffect(() => {
+    if (!supported || !engine.solar) return;
+    const { setStars } = useUi.getState();
+    loadStars().then(
+      (catalog) => {
+        engine.addStars(catalog);
+        setStars('ready');
+      },
+      (error: unknown) => {
+        console.warn('Could not load the stars:', error);
+        setStars('failed');
+      },
+    );
+  }, [engine, supported]);
 
   if (!supported) {
     return (

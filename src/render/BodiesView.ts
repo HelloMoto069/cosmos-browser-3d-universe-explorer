@@ -1,9 +1,7 @@
 import {
-  AdditiveBlending,
   Color,
   DoubleSide,
   Mesh,
-  PlaneGeometry,
   RingGeometry,
   ShaderMaterial,
   SphereGeometry,
@@ -22,12 +20,11 @@ import type { ResourceTracker } from './ResourceTracker';
 import {
   bodyFragment,
   bodyVertex,
-  glowFragment,
-  glowVertex,
   ringFragment,
   ringVertex,
   sunFragment,
 } from './shaders/body.glsl';
+import { StarGlow } from './stars/glow';
 import { isTextureId, textureInfo, type TextureId, type TextureStore } from './TextureStore';
 import type { BodyView, FrameView } from './view';
 
@@ -55,7 +52,7 @@ export class BodiesView {
   private readonly coarse: SphereGeometry;
   private readonly fine: SphereGeometry;
   private readonly rings: Mesh<RingGeometry, ShaderMaterial>;
-  private readonly glow: Mesh<PlaneGeometry, ShaderMaterial>;
+  private readonly glow: StarGlow;
   private readonly textures: TextureStore;
   private readonly maxWidth: number;
   private readonly toSun = vec3();
@@ -84,6 +81,8 @@ export class BodiesView {
         uFlatten: { value: new Vector3(body.radius / x, body.radius / y, body.radius / z) },
         uRingNormal: { value: new Vector3(0, 1, 0) },
         uRingSpan: { value: span },
+        uLift: { value: new Vector3(0.3, 0.2, 0.09) },
+        uLimb: { value: new Vector3(0.45, 0.62, 0.8) },
       };
       for (const m of maps) {
         uniforms[m.uniform] = { value: textures.blank };
@@ -136,27 +135,14 @@ export class BodiesView {
     this.rings.visible = false;
     scene.add(this.rings);
 
-    this.glow = new Mesh(
-      own(new PlaneGeometry(2, 2)),
-      resources.add(
-        new ShaderMaterial({
-          vertexShader: glowVertex,
-          fragmentShader: glowFragment,
-          uniforms: { uSize: { value: 1 }, uDisc: { value: 0.1 } },
-          blending: AdditiveBlending,
-          transparent: true,
-          depthWrite: false,
-        }),
-      ),
-    );
-    this.glow.frustumCulled = false;
-    scene.add(this.glow);
+    this.glow = new StarGlow(resources);
+    scene.add(this.glow.mesh);
   }
 
   update(engine: Engine, view: FrameView, seconds: number): void {
     const sun = view.bodies.find((v) => v.body.kind === 'star')!;
     this.items.forEach((item, i) => this.place(item, view.bodies[i]!, sun, seconds, engine));
-    this.placeGlow(sun, view);
+    this.glow.place(sun.relative, sun.distance, sun.body.radius, view.focal);
   }
 
   private place(item: Item, v: BodyView, sun: BodyView, seconds: number, engine: Engine): void {
@@ -210,14 +196,5 @@ export class BodiesView {
       uniforms[m.flag]!.value = 0;
     }
     if (item.body.id === 'saturn') this.rings.material.uniforms.uRing!.value = this.textures.blank;
-  }
-
-  private placeGlow(sun: BodyView, view: FrameView): void {
-    // Never smaller than a few pixels, so the Sun stays the brightest thing from any planet.
-    const radius = Math.max(sun.body.radius * 4.5, (26 / view.focal) * sun.distance);
-    const { uniforms } = this.glow.material;
-    this.glow.position.set(sun.relative.x, sun.relative.y, sun.relative.z);
-    uniforms.uSize!.value = radius;
-    uniforms.uDisc!.value = Math.min(0.9, sun.body.radius / radius);
   }
 }

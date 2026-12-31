@@ -18,12 +18,17 @@ interface UiState extends DisplayOptions {
   perf: PerfSnapshot | null;
   panel: PanelId | null;
   infoOpen: boolean;
+  placeGroup: 'solar' | 'stars';
+  /** Progress of the star file. */
+  stars: 'loading' | 'ready' | 'failed';
   mouseLocked: boolean;
   fatal: string | null;
   /** Called about ten times a second, never per frame. */
   sync: (hud: EngineSnapshot, perf: PerfSnapshot) => void;
   togglePanel: (panel: PanelId) => void;
   toggleInfo: () => void;
+  setPlaceGroup: (placeGroup: 'solar' | 'stars') => void;
+  setStars: (stars: 'ready' | 'failed') => void;
   setDisplay: (options: Partial<DisplayOptions>) => void;
   setMouseLocked: (locked: boolean) => void;
   fail: (message: string) => void;
@@ -36,6 +41,11 @@ export const useUi = create<UiState>()((set) => ({
   perf: null,
   orbits: true,
   labels: true,
+  constellations: false,
+  // About what the eye sees on a dark night.
+  faintest: 6.5,
+  placeGroup: 'solar',
+  stars: 'loading',
   panel: startsWide ? 'places' : null,
   infoOpen: startsWide,
   mouseLocked: false,
@@ -43,6 +53,8 @@ export const useUi = create<UiState>()((set) => ({
   sync: (hud, perf) => set({ hud, perf }),
   togglePanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
   toggleInfo: () => set((s) => ({ infoOpen: !s.infoOpen })),
+  setPlaceGroup: (placeGroup) => set({ placeGroup }),
+  setStars: (stars) => set({ stars }),
   setDisplay: (options) => set(options),
   setMouseLocked: (mouseLocked) => set({ mouseLocked }),
   fail: (fatal) => set({ fatal }),

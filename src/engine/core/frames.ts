@@ -67,6 +67,13 @@ export class Frame {
   }
 }
 
+/** Detaches a frame from its parent. The traveller must not be inside it. */
+export function removeFrame(frame: Frame): void {
+  const siblings = frame.parent?.children;
+  const at = siblings?.indexOf(frame) ?? -1;
+  if (at >= 0) siblings!.splice(at, 1);
+}
+
 /** Moves a frame's origin and remembers how far it went. */
 export function moveFrame(frame: Frame, position: Vec3d): void {
   sub(probe, position, frame.position);

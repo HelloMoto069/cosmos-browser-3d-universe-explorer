@@ -13,7 +13,7 @@ export interface BodyView {
   x: number;
   y: number;
   ahead: boolean;
-  /** 0..1: how far a moon stands clear of its planet on screen, to avoid clutter. */
+  /** 0..1: how far a body stands clear of its parent on screen, to avoid clutter. */
   separation: number;
 }
 
@@ -25,7 +25,27 @@ export interface FrameView {
   bodies: BodyView[];
 }
 
+/** Something that can carry a name and be picked on screen. */
+export interface Marker {
+  id: string;
+  name: string;
+  kind: 'star' | 'planet' | 'moon';
+  /** Lower ranks win when names overlap. */
+  rank: number;
+  x: number;
+  y: number;
+  distance: number;
+  pixelRadius: number;
+  /** In front of the camera and worth naming. */
+  show: boolean;
+  /** How far outside its disc a click still counts, in pixels. */
+  reach: number;
+}
+
 export interface DisplayOptions {
+  constellations: boolean;
+  /** Magnitude of the faintest star shown. */
+  faintest: number;
   orbits: boolean;
   labels: boolean;
 }

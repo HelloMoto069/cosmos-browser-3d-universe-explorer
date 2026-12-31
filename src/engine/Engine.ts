@@ -8,6 +8,7 @@ import {
   type Traveller,
 } from './core/frames';
 import { hashString } from './core/hash';
+import { PARSEC } from './core/units';
 import { lookRotation, multiply, normalizeQuat, quat, rotate } from './core/quatd';
 import { addScaled, dot, length, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
 import { InputController } from './input/InputController';
@@ -15,8 +16,10 @@ import type { Intent } from './input/intent';
 import { ACCURATE_FROM, ACCURATE_TO } from './sim/ephemeris';
 import { RATES, SimClock } from './sim/clock';
 import { Flight } from './sim/flight';
-import { arrivalDirection, GoTo } from './sim/goTo';
+import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
 import { SolarSystem, type Body } from './solarSystem';
+import type { StarCatalog } from './stars/catalog';
+import { StarSystems, starIndex, type Star } from './stars/starSystems';
 import { createTestScene, type TestSceneData } from './testScene';
 import type { TopFrames } from './topFrames';
 
@@ -26,6 +29,8 @@ export type Command =
   | { type: 'select'; id: string }
   /** Fly to a body, or jump to a site in the test scene. */
   | { type: 'goTo'; id?: string }
+  /** Turn to face the target. */
+  | { type: 'lookAt' }
   | { type: 'setLogSpeed'; value: number }
   | { type: 'setNaive'; enabled: boolean }
   | { type: 'stop' }
@@ -35,21 +40,23 @@ export type Command =
   | { type: 'setDate'; unixMs: number }
   | { type: 'realTime' };
 
-/** What the camera is aimed at: a body or a test site. */
+/** What the camera is aimed at: a body, a star or a test site. */
 interface Target {
   id: string;
   name: string;
   frame: Frame;
   focus: Vec3d;
   radius: number;
+  /** False for a star of unknown distance. Then `focus` only gives the direction. */
+  reachable: boolean;
 }
 
 /** Small read-only copy of the state, taken about ten times a second for the UI. */
 export interface EngineSnapshot {
   speed: number;
   logSpeed: number;
-  /** To the target's surface, or its centre for a test site. */
-  distance: number;
+  /** To the target's surface, or its centre for a test site. Null if unknown. */
+  distance: number | null;
   targetId: string;
   targetName: string;
   travelling: boolean;
@@ -73,6 +80,15 @@ const PASSING_CLEARANCE = 1.15;
 /** A body that moves further than this share of its frame per update cannot capture the camera. */
 const CAPTURE_SHARE = 0.05;
 
+/** Arrival distance from a star, in radii. */
+const STAR_FIT = 3.3;
+/** A star's system loads when the camera is this close, in parsecs. */
+const LOAD_WITHIN = 0.5;
+/** Updates between checks for a star close by. */
+const STAR_CHECK = 10;
+/** Where stars of unknown distance are drawn, in parsecs. Only their direction means anything. */
+export const UNPLACED_DISTANCE = 1000;
+
 const isSteering = (i: Intent): boolean =>
   i.moveX !== 0 || i.moveY !== 0 || i.moveZ !== 0 || i.roll !== 0 || i.rollDelta !== 0 || i.lookX !== 0 || i.lookY !== 0;
 
@@ -86,12 +102,17 @@ export class Engine {
   readonly flight = new Flight();
   readonly clock: SimClock;
   readonly camera: Traveller;
+  /** Null until the star file has loaded. */
+  catalog: StarCatalog | null = null;
+  starSystems: StarSystems | null = null;
   naive = false;
   /** Width over height, set by the renderer so arrivals fit narrow screens. */
   aspect = 16 / 9;
 
   private target: Target;
+  private updates = 0;
   private journey: GoTo | null = null;
+  private turn: LookAt | null = null;
   private readonly commands: Command[] = [];
   private readonly scratch = vec3();
   private readonly realNow: () => number;
@@ -117,6 +138,12 @@ export class Engine {
     this.input.onCommand = (command) => this.dispatch(command);
   }
 
+  /** Adds the real stars. Everything else works without them. */
+  addStars(catalog: StarCatalog): void {
+    this.catalog = catalog;
+    this.starSystems = new StarSystems(catalog, this.frames.galaxy, this.frames.system.position);
+  }
+
   /** The UI talks to the engine only through here. Commands run at the start of the next update. */
   dispatch(command: Command): void {
     this.commands.push(command);
@@ -129,14 +156,20 @@ export class Engine {
     this.clock.advance(realSeconds);
     this.solar?.update(this.clock.dynamicalDays, this.clock.daysSinceJ2000);
 
+    if (this.updates++ % STAR_CHECK === 0) this.loadStarsNearby();
+
     const dt = Math.min(MAX_STEP, realSeconds);
     const intent = this.input.consume();
-    if (this.journey && isSteering(intent)) this.endJourney();
+    if (isSteering(intent)) {
+      this.turn = null;
+      if (this.journey) this.endJourney();
+    }
     if (this.journey) {
       if (this.journey.step(this.camera, dt)) this.endJourney();
       this.keepClear(this.journey ? PASSING_CLEARANCE : CLEARANCE);
     } else {
       this.flight.step(this.camera, intent, dt);
+      if (this.turn?.step(this.camera, this.toTarget(), dt)) this.turn = null;
       this.keepClear(CLEARANCE);
       resolveFrame(this.camera, this.mayEnter);
     }
@@ -152,16 +185,22 @@ export class Engine {
     return this.target.id;
   }
 
+  /** From the camera to the target's centre, in metres. */
+  private toTarget(): Vec3d {
+    const { target, camera, scratch } = this;
+    return cameraRelative(scratch, target.frame, target.focus, camera.frame, camera.position);
+  }
+
   snapshot(): EngineSnapshot {
     const { frame, position, velocity } = this.camera;
     const { clock, target } = this;
     const steps = stepSizes(frame, position);
-    cameraRelative(this.scratch, target.frame, target.focus, frame, position);
+    const away = length(this.toTarget());
     const days = clock.daysSinceJ2000;
     return {
       speed: length(velocity),
       logSpeed: this.flight.logSpeed,
-      distance: Math.max(0, length(this.scratch) - target.radius),
+      distance: target.reachable ? Math.max(0, away - target.radius) : null,
       targetId: target.id,
       targetName: target.name,
       travelling: this.journey !== null,
@@ -185,6 +224,9 @@ export class Engine {
         break;
       case 'goTo':
         this.goTo(command.id ?? this.target.id);
+        break;
+      case 'lookAt':
+        if (!this.journey) this.turn = new LookAt(this.camera);
         break;
       case 'setLogSpeed':
         this.flight.setLogSpeed(command.value);
@@ -218,14 +260,49 @@ export class Engine {
     }
   }
 
+  /** Loads the system around the closest star, and drops those that are no longer needed. */
+  private loadStarsNearby(): void {
+    const { starSystems, catalog, camera, frames, target } = this;
+    if (!starSystems || !catalog) return;
+    let near: Frame | null = null;
+    // Inside the Solar System no other star can be close.
+    if (camera.frame.kind !== 'planet' && camera.frame !== frames.system) {
+      const p = cameraRelative(this.scratch, camera.frame, camera.position, frames.system, vec3());
+      const closest = catalog.nearest(scale(p, p, 1 / PARSEC));
+      if (closest.index !== 0 && closest.distance < LOAD_WITHIN) near = starSystems.star(closest.index).frame;
+    }
+    starSystems.prune((s) => s.frame === near || s.frame === camera.frame || s.frame === target.frame);
+  }
+
   private findTarget(id: string): Target {
+    const star = starIndex(id);
+    if (star !== null && star !== 0) return this.starTarget(star);
     if (this.solar) {
       const b = this.solar.body(id);
-      return { id, name: b.name, frame: b.frame, focus: b.position, radius: b.radius };
+      return { id, name: b.name, frame: b.frame, focus: b.position, radius: b.radius, reachable: true };
     }
     const s = this.test!.sites.find((x) => x.id === id);
     if (!s) throw new Error(`Unknown site: ${id}`);
-    return { id, name: s.name, frame: s.frame, focus: s.focus, radius: 0 };
+    return { id, name: s.name, frame: s.frame, focus: s.focus, radius: 0, reachable: true };
+  }
+
+  private starTarget(index: number): Target {
+    const { catalog, starSystems, frames } = this;
+    if (!catalog || !starSystems || !(index < catalog.total)) throw new Error(`Unknown star: ${index}`);
+    if (catalog.hasDistance(index)) {
+      const s = starSystems.star(index);
+      return { id: s.id, name: s.name, frame: s.frame, focus: s.position, radius: s.radius, reachable: true };
+    }
+    const direction = catalog.position(vec3(), index);
+    const focus = addScaled(vec3(), frames.system.position, direction, UNPLACED_DISTANCE);
+    return {
+      id: `star:${index}`,
+      name: catalog.name(index),
+      frame: frames.galaxy,
+      focus,
+      radius: 0,
+      reachable: false,
+    };
   }
 
   private jumpToSite(id: string): void {
@@ -240,34 +317,40 @@ export class Engine {
       this.jumpToSite(id);
       return;
     }
-    const body = this.solar.body(id);
+    this.turn = null;
     this.target = this.findTarget(id);
-    const { camera } = this;
+    const { camera, target } = this;
+    if (!target.reachable) return;
     // Fly in the target's own frame from the start, so its motion does not matter.
-    const offset = cameraRelative(vec3(), camera.frame, camera.position, body.frame, body.position);
-    const turn = relativeOrientation(quat(), camera.frame, body.frame);
+    const offset = cameraRelative(vec3(), camera.frame, camera.position, target.frame, target.focus);
+    const turn = relativeOrientation(quat(), camera.frame, target.frame);
     normalizeQuat(camera.orientation, multiply(camera.orientation, turn, camera.orientation));
-    addScaled(camera.position, body.position, offset, 1 / body.frame.metresPerUnit);
-    camera.frame = body.frame;
-    const { direction, distance } = this.arrival(body, normalize(vec3(), offset));
-    this.journey = new GoTo(camera, body.position, direction, distance / body.frame.metresPerUnit);
+    addScaled(camera.position, target.focus, offset, 1 / target.frame.metresPerUnit);
+    camera.frame = target.frame;
+    const from = normalize(vec3(), offset);
+    const { direction, distance } =
+      starIndex(id) === null
+        ? this.arrival(this.solar.body(id), from)
+        : { direction: arrivalDirection(vec3(), from, null), distance: this.fit(target.radius, STAR_FIT) };
+    this.journey = new GoTo(camera, target.focus, direction, distance / target.frame.metresPerUnit);
   }
 
   /** Direction and distance in metres at which a body is shown on arrival. */
   private arrival(body: Body, from: Vec3d): { direction: Vec3d; distance: number } {
     const sun = this.solar!.sun;
-    const toSun =
-      body === sun
-        ? null
-        : normalize(vec3(), cameraRelative(vec3(), sun.frame, sun.position, body.frame, body.position));
+    const toSun = normalize(vec3(), cameraRelative(vec3(), sun.frame, sun.position, body.frame, body.position));
     const ringed = body.viewRadius !== body.radius;
     const pole = ringed ? rotate(vec3(), body.orientation, vec3(0, 1, 0)) : null;
     const fit = ringed ? 2.7 : 3.3;
     return {
       direction: arrivalDirection(vec3(), from, toSun, pole),
-      distance: body.viewRadius * fit * Math.max(1, 1.05 / this.aspect),
+      distance: this.fit(body.viewRadius, fit),
     };
   }
+
+  /** Viewing distance in metres, larger on narrow screens. */
+  private readonly fit = (radius: number, times: number): number =>
+    radius * times * Math.max(1, 1.05 / this.aspect);
 
   private placeAt(body: Body): void {
     const { direction, distance } = this.arrival(body, vec3(1, 0, 0));
@@ -285,20 +368,23 @@ export class Engine {
 
   /** Picks a cruise speed that crosses the remaining distance in a few seconds. */
   private matchSpeed(): void {
-    const { target, camera } = this;
-    cameraRelative(this.scratch, target.frame, target.focus, camera.frame, camera.position);
-    this.flight.setLogSpeed(Math.log10(Math.max(1, length(this.scratch) * 0.3)));
+    this.flight.setLogSpeed(Math.log10(Math.max(1, length(this.toTarget()) * 0.3)));
   }
 
   private readonly mayEnter = (frame: Frame): boolean =>
     frame === this.target.frame ||
     frame.lastMove * frame.parent!.metresPerUnit < CAPTURE_SHARE * frame.enterRadius * frame.metresPerUnit;
 
+  private *obstacles(): Generator<Body | Star> {
+    yield* this.solar!.bodies;
+    for (const system of this.starSystems?.loaded.values() ?? []) yield* system.stars;
+  }
+
   /** Slides the camera around any body it would otherwise fly into. */
   private keepClear(clearance: number): void {
     if (!this.solar) return;
     const { camera, scratch } = this;
-    for (const body of this.solar.bodies) {
+    for (const body of this.obstacles()) {
       cameraRelative(scratch, body.frame, body.position, camera.frame, camera.position);
       const distance = length(scratch);
       const limit = body.radius * (body.id === this.target.id ? CLEARANCE : clearance);

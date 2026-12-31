@@ -59,8 +59,16 @@ Terms are as stated on each map's page.
 ### No map
 Deimos, Mimas, Miranda, Ariel, Umbriel, Titania and Oberon use a plain grey placeholder, marked as such in the app.
 
-## Procedural
-The background stars are generated placeholders until Phase 3.
+## Stars
+| Files | Source | Terms |
+|---|---|---|
+| `public/data/stars.bin`, `public/data/star-names.json`, `tests/fixtures/hyg-sample.json` | [HYG Database v4.1](https://github.com/astronexus/HYG-Database) by astronexus | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Constellation lines in `star-names.json` | [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn | BSD 3-Clause |
+| `data/dwarf-stars.json` | E. Mamajek, "A Modern Mean Dwarf Stellar Color and Effective Temperature Sequence", version 2022.04.16. Cite Pecaut & Mamajek (2013), ApJS 208, 9. Copied from the [MeanStars](https://github.com/dsavransky/MeanStars) package | Published measurements; its author asks for the citation |
+
+**Changes made to HYG:** `scripts/build-stars.ts` converts it to a compact binary and turns the axes to the ecliptic. Stars without a distance are kept only if brighter than magnitude 6.5. The star files stay under CC BY-SA 4.0, separately from the code. Full notices ship with the app in `public/data/LICENSES.txt`.
+
+Star temperatures use Ballesteros (2012), EPL 97, 34008. Star colours use the CIE 1931 fits of Wyman, Sloan and Shirley (2013), JCGT 2(2).
 
 ## Libraries shipped in the app
 | Library | Licence |

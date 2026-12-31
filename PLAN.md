@@ -3,7 +3,7 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**Status:** Phases 1 and 2 are built. Phase 3 waits for your go-ahead.
+**Status:** Phases 1 to 3 are built. Phase 4 waits for your go-ahead.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
@@ -85,7 +85,7 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - *Done when:* positions match `astronomy-engine` (MIT, test-only) within stated tolerances. Outside the elements' valid dates the HUD says "Extrapolated".
 
 **3. Stars.** Build script turns HYG into a compact binary plus a name index. GPU points use physical colour and brightness. Approaching a star loads its system.
-- *Done when:* binary round-trip tests pass and constellations look right from Earth. Stars with missing distances are dropped and counted in the script output.
+- *Done when:* binary round-trip tests pass and constellations look right from Earth. The 203 naked-eye stars without a distance appear only in the sky seen from the Solar System. Fainter ones are dropped and counted.
 
 **4. Procedural galaxy.** Density model (bulge, disk, arms, dust), an octree with bright stars in large cells and dim stars in small ones, planetary systems, galaxy sprites that resolve on approach.
 - *Done when:* the same seed gives identical hashes in Node and Chromium, and spectral-type proportions are tested.
@@ -139,3 +139,8 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 ## Changes from the plan in Phase 2
 - Moon orbits are fitted to JPL Horizons. JPL's own table of mean elements gave starting angles up to 160° off for Saturn's moons.
 - The Moon and Earth's spin use Astronomy Engine at run time, not only in tests.
+
+## Changes from the plan in Phase 3
+- Red dwarfs take temperature and size from a table of measured dwarf stars. A formula from colour alone made Proxima Centauri several times too small.
+- Star positions come from HYG's year-2000 coordinates. Its x, y, z columns disagree with them slightly for fast-moving stars.
+- Constellation lines and a "Look at" action were added.

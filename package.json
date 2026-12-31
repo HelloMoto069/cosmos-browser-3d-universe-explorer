@@ -17,6 +17,7 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
     "data": "node scripts/fetch-data.ts && node scripts/run.mjs scripts/fit-moons.ts",
     "reference": "node scripts/fetch-reference.ts",
+    "stars": "node scripts/run.mjs scripts/build-stars.ts",
     "textures": "node scripts/fetch-textures.ts"
   },
   "dependencies": {
