@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Engine } from '../engine/Engine';
-import { MAX_UNIX_MS, MIN_UNIX_MS } from '../engine/sim/clock';
+import { YEAR_LIMIT, yearOf, yearStart } from '../engine/sim/clock';
 import { formatDate } from './format';
 import { useUi } from './store';
 
@@ -35,9 +35,22 @@ export function TimeBar({ engine }: { engine: Engine }) {
       <button type="button" className="date" data-testid="date" aria-expanded={picking} aria-label="Change date" onClick={() => setPicking(!picking)}>
         <strong>{day}</strong> <span>{time}</span>
       </button>
-      {hud.lowerAccuracy && (
-        <span className="tag" title="JPL's more accurate planet table covers 1800 to 2050">
-          Lower accuracy
+      {hud.accuracy !== 'good' && (
+        <span
+          className="tag"
+          title={hud.accuracy === 'lower' ? "JPL's more accurate planet table covers 1800 to 2050" : 'JPL has no planet data before 3000 BC or after 3000 AD. Orbits keep their last shape.'}
+        >
+          {hud.accuracy === 'lower' ? 'Lower accuracy' : 'Approximate'}
+        </span>
+      )}
+      {hud.tooFast && (
+        <span className="tag" title="Time runs so fast that this would only flicker, so it is held still. Slow down to see it move.">
+          Too fast to show
+        </span>
+      )}
+      {hud.starsStopped && (
+        <span className="tag" title="Straight paths no longer hold after a million years, so real stars stay where they are by then.">
+          Stars held still
         </span>
       )}
       {picking && <DateForm engine={engine} start={hud.unixMs} onDone={() => setPicking(false)} />}
@@ -46,24 +59,26 @@ export function TimeBar({ engine }: { engine: Engine }) {
 }
 
 function DateForm({ engine, start, onDone }: { engine: Engine; start: number; onDone: () => void }) {
+  // Beyond what a Date can hold only the year counts, so the form starts at 1 January.
   const [now] = useState(() => new Date(start));
-  const [day, setDay] = useState(String(now.getUTCDate()));
-  const [month, setMonth] = useState(String(now.getUTCMonth() + 1));
-  const [year, setYear] = useState(String(now.getUTCFullYear()));
+  const [day, setDay] = useState(String(now.getUTCDate() || 1));
+  const [month, setMonth] = useState(String(now.getUTCMonth() + 1 || 1));
+  const [year, setYear] = useState(String(yearOf(start)));
   const [error, setError] = useState('');
 
   const submit = () => {
-    const [d, m, y] = [Number(day), Number(month), Number(year)];
+    const [d, m, y] = [Number(day), Number(month), Number(year.replaceAll(',', '').replace('−', '-'))];
+    if (Math.abs(y) > YEAR_LIMIT) return setError('Choose a year up to a billion years from now.');
+    // Leap years repeat every 400, so days are checked in a year that any Date can hold.
+    const like = ((y % 400) + 400) % 400;
     const date = new Date(0);
     // setUTCFullYear accepts years before 100 AD, which the Date constructor misreads.
-    date.setUTCFullYear(y, m - 1, d);
+    date.setUTCFullYear(like, m - 1, d);
     date.setUTCHours(12);
     const real = [d, m, y].every(Number.isInteger) && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
     if (!real) return setError('That date does not exist.');
-    if (date.getTime() < MIN_UNIX_MS || date.getTime() > MAX_UNIX_MS) {
-      return setError('Choose a year from −2999 (3000 BC) to 2999.');
-    }
-    engine.dispatch({ type: 'setDate', unixMs: date.getTime() });
+    const intoYear = date.getTime() - yearStart(like);
+    engine.dispatch({ type: 'setDate', unixMs: yearStart(y) + intoYear });
     onDone();
   };
 
@@ -86,7 +101,7 @@ function DateForm({ engine, start, onDone }: { engine: Engine; start: number; on
       </label>
       <label>
         Year
-        <input size={5} value={year} onChange={(e) => setYear(e.target.value)} />
+        <input size={8} value={year} onChange={(e) => setYear(e.target.value)} />
       </label>
       <button type="submit" className="action">
         Set date

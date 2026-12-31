@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
+import { yearOf } from '../engine/sim/clock';
 import { starIndex } from '../engine/stars/starSystems';
 import { isTextureId } from '../render/TextureStore';
 import { describe, factsFor, generatedParts, notesFor, sourcesFor } from './facts';
@@ -36,7 +37,7 @@ export function InfoCard({ engine }: { engine: Engine }) {
 
   const star = starIndex(targetId);
   if (star && engine.catalog) {
-    const f = starFacts(engine.catalog, star, new Date(unixMs).getUTCFullYear());
+    const f = starFacts(engine.catalog, star, yearOf(unixMs));
     return (
       <Card engine={engine} name={engine.catalog.name(star)} subtitle={f.subtitle} notes={f.notes} sources={STAR_SOURCES}>
         <p className="tags">

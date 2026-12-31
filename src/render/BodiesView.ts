@@ -11,7 +11,7 @@ import {
   type Scene,
 } from 'three';
 import type { Engine } from '../engine/Engine';
-import { rotate } from '../engine/core/quatd';
+import { multiply, quat, rotate } from '../engine/core/quatd';
 import { normalize, sub, vec3 } from '../engine/core/vec3d';
 import { SOLAR_SYSTEM } from '../engine/sim/bodyData';
 import type { Body } from '../engine/solarSystem';
@@ -66,6 +66,7 @@ export class BodiesView {
   private readonly resources: ResourceTracker;
   private readonly detail: 'low' | 'high';
   private readonly toSun = vec3();
+  private readonly turn = quat();
   private readonly pole = vec3();
 
   constructor(scene: Scene, bodies: Body[], textures: TextureStore, resources: ResourceTracker, maxWidth: number, detail: 'low' | 'high') {
@@ -176,7 +177,8 @@ export class BodiesView {
 
     mesh.geometry = v.pixelRadius > 60 ? this.fine : this.coarse;
     mesh.position.set(v.relative.x, v.relative.y, v.relative.z);
-    const q = body.orientation;
+    const q = engine.axesOf(this.turn, body.frame);
+    multiply(q, q, body.orientation);
     mesh.quaternion.set(q.x, q.y, q.z, q.w);
     const { uniforms } = mesh.material;
     const s = normalize(this.toSun, sub(this.toSun, sun.relative, v.relative));

@@ -172,6 +172,12 @@ attribute vec4 shape;
 uniform float uFocal;
 uniform float uFade;
 uniform float uReach;
+/** Angle the Milky Way has turned through since 2000, and its drawn radius in megaparsecs. */
+uniform float uTurn;
+uniform float uUnit;
+/** The two axes in the disc that its arms are measured from. */
+varying vec3 vAcross;
+varying vec3 vAlong;
 varying vec2 vAt;
 varying vec3 vPole;
 varying vec3 vRight;
@@ -195,7 +201,14 @@ void main() {
   vRight = normalize(cross(away, abs(away.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
   vUp = cross(vRight, away);
   vAt = position.xy;
-  vPole = pole;
+  mat3 axes = mat3(modelMatrix);
+  vPole = axes * pole;
+  vec3 e1 = normalize(cross(pole, abs(pole.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 e2 = cross(pole, e1);
+  // Clockwise seen from the pole, smaller galaxies faster.
+  float angle = uTurn * uUnit / shape.x;
+  vAcross = axes * (e1 * cos(angle) - e2 * sin(angle));
+  vAlong = axes * (e1 * sin(angle) + e2 * cos(angle));
   vAway = away;
   vShape = vec4(pixels, shape.yz, strength);
   vec3 p = away + (vRight * position.x + vUp * position.y) * shown / uFocal;
@@ -206,6 +219,8 @@ void main() {
 export const spriteFragment = /* glsl */ `
 varying vec2 vAt;
 varying vec3 vPole;
+varying vec3 vAcross;
+varying vec3 vAlong;
 varying vec3 vRight;
 varying vec3 vUp;
 varying vec3 vAway;
@@ -225,8 +240,7 @@ void main() {
     tilt = tilt < 0.0 ? min(tilt, -0.13) : max(tilt, 0.13);
     vec3 p = q - vAway * dot(q, vPole) / tilt;
     float r = length(p);
-    vec3 e1 = normalize(abs(vPole.y) < 0.9 ? cross(vPole, vec3(0.0, 1.0, 0.0)) : cross(vPole, vec3(1.0, 0.0, 0.0)));
-    float turn = atan(dot(p, cross(vPole, e1)), dot(p, e1));
+    float turn = atan(dot(p, vAlong), dot(p, vAcross));
     float arms = 2.0 + floor(vShape.z * 3.0);
     float wave = 0.5 + 0.5 * cos(arms * (turn - log(max(r, 0.02)) * (3.0 + 2.0 * vShape.z)) + vShape.z * 40.0);
     float spiral = vShape.y < 0.5 ? pow(wave, 2.5) * smoothstep(0.08, 0.22, r) : 0.0;

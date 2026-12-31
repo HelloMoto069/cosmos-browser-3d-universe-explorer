@@ -14,6 +14,8 @@ export interface ViewBody {
   readonly orbitFrame: Frame | null;
   /** The point orbited, if not the origin of `orbitFrame`. */
   readonly orbitCenter?: Vec3d;
+  /** Not moving along its orbit, because time runs too fast to show it. */
+  readonly held?: boolean;
 }
 
 /** Where a body is this frame, worked out once and shared by everything that draws it. */

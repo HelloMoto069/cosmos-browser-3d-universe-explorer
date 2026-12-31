@@ -1,4 +1,5 @@
 import { cameraRelative } from './core/floatingOrigin';
+import { galaxyAngle, galaxyAxis, galaxyOrientation } from './sim/galaxyTurn';
 import { Frame, removeFrame, type Traveller } from './core/frames';
 import { hashInts, SeedPurpose } from './core/hash';
 import { AU, KM, MEGAPARSEC, PARSEC } from './core/units';
@@ -26,6 +27,9 @@ export interface Galaxy {
   readonly frame: Frame;
   /** Null for the Milky Way. */
   readonly entry: GalaxyEntry | null;
+  /** What it turns about, along its frame's axes, and how far it has turned since 2000. */
+  readonly axis: Vec3d;
+  angle: number;
 }
 
 export interface MadeUpStar extends Star {
@@ -71,6 +75,8 @@ export class DeepSpace {
   field: GalaxyEntry[] = [];
   /** The galaxy whose stars are loaded. */
   current: Galaxy;
+  /** Years since 2000. */
+  years = 0;
   private fieldCell = '';
   private fieldBusy = false;
   private readonly seed: number;
@@ -84,15 +90,21 @@ export class DeepSpace {
     this.universe = universe;
     this.generate = generate;
     this.streamer = new StarStreamer(generate);
-    this.milkyWay = {
-      id: galaxyId('mw'),
-      name: 'Milky Way',
-      model: new GalaxyModel(milkyWay(universeSeed)),
-      frame: galaxyFrame,
-      entry: null,
-    };
+    const model = new GalaxyModel(milkyWay(universeSeed));
+    this.milkyWay = { id: galaxyId('mw'), name: 'Milky Way', model, frame: galaxyFrame, entry: null, axis: galaxyAxis(model), angle: 0 };
     this.galaxies.set(this.milkyWay.id, this.milkyWay);
     this.current = this.milkyWay;
+  }
+
+  /** Turns the galaxies to where they are this many years after 2000. */
+  turn(years: number): void {
+    this.years = years;
+    for (const g of this.galaxies.values()) this.place(g);
+  }
+
+  private place(g: Galaxy): void {
+    g.angle = galaxyAngle(g.model, this.years);
+    galaxyOrientation(g.frame.orientation, g.axis, g.angle);
   }
 
   /** Loads what is near the camera and lets go of the rest. Not needed on every frame. */
@@ -131,10 +143,11 @@ export class DeepSpace {
     if (!entry) return null;
     const enter = 40_000 * entry.size;
     const name = galaxyName(entry.seed);
+    const model = new GalaxyModel(specFor(entry));
     const galaxy: Galaxy = {
       id,
       name,
-      model: new GalaxyModel(specFor(entry)),
+      model,
       frame: new Frame({
         id,
         name,
@@ -146,7 +159,10 @@ export class DeepSpace {
         exitRadius: enter * 1.25,
       }),
       entry,
+      axis: galaxyAxis(model),
+      angle: 0,
     };
+    this.place(galaxy);
     this.galaxies.set(id, galaxy);
     return galaxy;
   }

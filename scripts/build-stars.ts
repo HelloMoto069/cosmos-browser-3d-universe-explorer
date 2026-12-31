@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { set, vec3, type Vec3d } from '../src/engine/core/vec3d';
 import { equatorialToEcliptic } from '../src/engine/sim/rotation';
 import { toScene } from '../src/engine/solarSystem';
-import { blocks, byteLength, HEADER_BYTES, MAGIC, MILLI, NO_COLOR, VERSION, type StarText } from '../src/engine/stars/format';
+import { blocks, byteLength, DECI, HEADER_BYTES, MAGIC, MILLI, NO_COLOR, PC_PER_YEAR, UNPLACED_DISTANCE, VERSION, type StarText } from '../src/engine/stars/format';
+import { LINK } from '../src/engine/stars/starSystems';
 
 const GITHUB = 'https://raw.githubusercontent.com/';
 const SOURCES = {
@@ -21,6 +22,8 @@ const SOURCES = {
 /** HYG marks a missing or doubtful distance with 100000 parsecs. */
 const NO_DISTANCE = 100_000;
 const NAKED_EYE = 6.5;
+/** No star in the catalogue really moves faster, in km/s. It would leave the galaxy, so its distance must be wrong. */
+const FASTEST = 600;
 const DEG = Math.PI / 180;
 
 const cache = process.env.CACHE ?? join(tmpdir(), 'cosmos-stars');
@@ -45,6 +48,9 @@ const column = new Map(cells(header!).map((name, i) => [name, i]));
 
 interface Star {
   position: Vec3d;
+  /** km/s relative to the Sun, along scene axes. */
+  velocity: Vec3d;
+  approach: number;
   apparent: number;
   absolute: number;
   colorIndex: number | null;
@@ -81,6 +87,15 @@ function parse(line: string): Star {
     r * Math.sin(dec),
   );
   const position = sun ? vec3() : toScene(vec3(), equatorialToEcliptic(vec3(), equatorial));
+  // Motion across the sky, in radians a year, and along the line of sight, in km/s.
+  const reach = known ? num('dist') : UNPLACED_DISTANCE;
+  const [east, north, approach] = sun ? [0, 0, 0] : [num('pmrarad') * reach / PC_PER_YEAR, num('pmdecrad') * reach / PC_PER_YEAR, num('rv')];
+  const motion = vec3(
+    -east * Math.sin(ra) - north * Math.sin(dec) * Math.cos(ra) + approach * Math.cos(dec) * Math.cos(ra),
+    east * Math.cos(ra) - north * Math.sin(dec) * Math.sin(ra) + approach * Math.cos(dec) * Math.sin(ra),
+    north * Math.cos(dec) + approach * Math.sin(dec),
+  );
+  const velocity = toScene(vec3(), equatorialToEcliptic(vec3(), motion));
   const [letter, power] = get('bayer').split('-');
   const greek = letter && (GREEK[letter] ?? letter) + (power ?? '').replace(/\d/g, (d) => SUPERSCRIPT[+d]!);
   const inConstellation = greek || get('flam');
@@ -88,6 +103,8 @@ function parse(line: string): Star {
   const hip = Number(get('hip'));
   return {
     position,
+    velocity,
+    approach,
     apparent: num('mag'),
     absolute: num('absmag'),
     colorIndex: get('ci') === '' ? null : num('ci'),
@@ -128,6 +145,34 @@ stars.forEach((s, i) => {
   out.spectral[i] = spectralIndex.get(s.spectral)!;
   if (s.name) text.names[i] = s.name;
   if (s.designation) text.designations[i] = s.designation;
+});
+
+const doubtful = stars.filter((s) => Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) > FASTEST);
+for (const s of doubtful) set(s.velocity, 0, 0, 0);
+/** Stars of one system orbit each other, so they share the motion of the brightest. Its orbit is not in the data. */
+const at = out.positions;
+const alongX = Array.from({ length: known.length - 1 }, (_, i) => i + 1).toSorted((a, b) => at[a * 3]! - at[b * 3]!);
+const system = new Map(alongX.map((i) => [i, [i]]));
+alongX.forEach((a, from) => {
+  for (let k = from + 1; k < alongX.length; k++) {
+    const b = alongX[k]!;
+    if (at[b * 3]! - at[a * 3]! > LINK) break;
+    const [one, two] = [system.get(a)!, system.get(b)!];
+    if (one === two || Math.hypot(at[a * 3]! - at[b * 3]!, at[a * 3 + 1]! - at[b * 3 + 1]!, at[a * 3 + 2]! - at[b * 3 + 2]!) > LINK) continue;
+    one.push(...two);
+    for (const m of two) system.set(m, one);
+  }
+});
+let shared = 0;
+for (const members of new Set(system.values())) {
+  if (members.length === 1) continue;
+  members.sort((a, b) => a - b);
+  shared += members.length;
+  const primary = members.reduce((a, b) => (out.magnitude[b]! < out.magnitude[a]! ? b : a));
+  for (const m of members) if (m !== primary) stars[m]!.velocity = { ...stars[primary]!.velocity };
+}
+stars.forEach((s, i) => {
+  out.velocity.set([s.velocity.x, s.velocity.y, s.velocity.z].map((v) => Math.round(v * DECI)), i * 3);
 });
 
 /** Constellation lines come as sky coordinates. Each point is matched to a star. */
@@ -196,6 +241,7 @@ console.log(
     `${all.length - known.length - unplaced.length} fainter ones dropped; ${known.filter((s) => s.colorIndex === null).length} without a colour`,
     `\n${Object.keys(text.names).length} names, ${Object.keys(text.designations).length} designations, ${spectralTypes.length} spectral types`,
     `\n${text.constellations.length} constellations, worst line match ${worst.toFixed(3)} degrees; ${dwarfs.length} dwarf types`,
+    `\n${stars.filter((s) => s.approach === 0).length} without a speed along the line of sight; ${doubtful.length} too fast to be true, kept still; ${shared} in shared systems`,
     `\nstars.bin ${(buffer.byteLength / 1e6).toFixed(2)} MB, star-names.json ${(JSON.stringify(text).length / 1e3).toFixed(0)} kB`,
   ].join(' '),
 );

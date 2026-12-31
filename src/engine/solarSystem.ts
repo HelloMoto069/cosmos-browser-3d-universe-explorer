@@ -2,10 +2,11 @@ import { Frame, moveFrame } from './core/frames';
 import { quat, setQuat, type Quatd } from './core/quatd';
 import { KM } from './core/units';
 import { set, vec3, type Vec3d } from './core/vec3d';
-import { SOLAR_SYSTEM, type BodyData } from './sim/bodyData';
+import { orbitPeriod, SOLAR_SYSTEM, type BodyData } from './sim/bodyData';
+import { tooFast } from './sim/dataRange';
 import { orbitState, solveOrbit, type OrbitState } from './sim/ephemeris';
 import type { Ellipse } from './sim/kepler';
-import { bodyOrientation } from './sim/rotation';
+import { bodyOrientation, spinPeriod } from './sim/rotation';
 import { sunInGalaxy } from './procgen/galaxyModel';
 import { createTopFrames, type TopFrames } from './topFrames';
 
@@ -28,6 +29,9 @@ export interface Body {
   /** Orbit in km, along the axes of `orbitFrame` and centred on its origin. Null for the Sun. */
   readonly ellipse: Ellipse | null;
   readonly orbitFrame: Frame | null;
+  /** Not moving along its orbit, or not turning, because time runs too fast to show it. */
+  held: boolean;
+  spinHeld: boolean;
 }
 
 /** JPL uses +Z for north, the scene uses +Y. */
@@ -90,6 +94,8 @@ export class SolarSystem {
         orientation: quat(),
         ellipse: parent ? { a: 0, e: 0, p: vec3(), q: vec3(), anomaly: 0 } : null,
         orbitFrame: parent?.frame ?? null,
+        held: false,
+        spinHeld: false,
       });
     }
     this.sun = this.body('sun');
@@ -101,23 +107,39 @@ export class SolarSystem {
     return found;
   }
 
-  /** Places every body. `dynamical` and `universal` are days since J2000 on those time scales. */
-  update(dynamical: number, universal: number): void {
+  /**
+   * Places every body. `dynamical` and `universal` are days since J2000 on those time scales. `rate`
+   * is simulated seconds per real second: what would only flicker at that rate stays where it is,
+   * unless `jumped` says the date was set by hand.
+   */
+  update(dynamical: number, universal: number, rate = 0, jumped = false): void {
     for (const body of this.bodies) {
-      const q = bodyOrientation(body.orientation, body.data, dynamical, universal);
-      // The same change of axes as toScene, applied to a rotation.
-      setQuat(q, q.x, q.z, -q.y, q.w);
-      if (!body.ellipse || !body.orbitFrame) continue;
-      const state = solveOrbit(this.states.get(body.id)!, body.data, dynamical);
-      const { a, e, p, q: minor, anomaly } = state.ellipse;
-      toScene(body.ellipse.p, p);
-      toScene(body.ellipse.q, minor);
-      body.ellipse.a = a;
-      body.ellipse.e = e;
-      body.ellipse.anomaly = anomaly;
-      const perUnit = KM / body.orbitFrame.metresPerUnit;
-      const at = toScene(this.scratch, state.position);
-      moveFrame(body.frame, set(at, at.x * perUnit, at.y * perUnit, at.z * perUnit));
+      const period = orbitPeriod(body.data);
+      body.held = period !== null && tooFast(rate, period);
+      body.spinHeld = tooFast(rate, spinPeriod(body.data));
+      if (jumped || !body.spinHeld) this.turn(body, dynamical, universal);
+      if (jumped || !body.held) this.move(body, dynamical);
+      else body.frame.lastMove = 0;
     }
+  }
+
+  private turn(body: Body, dynamical: number, universal: number): void {
+    const q = bodyOrientation(body.orientation, body.data, dynamical, universal);
+    // The same change of axes as toScene, applied to a rotation.
+    setQuat(q, q.x, q.z, -q.y, q.w);
+  }
+
+  private move(body: Body, dynamical: number): void {
+    if (!body.ellipse || !body.orbitFrame) return;
+    const state = solveOrbit(this.states.get(body.id)!, body.data, dynamical);
+    const { a, e, p, q: minor, anomaly } = state.ellipse;
+    toScene(body.ellipse.p, p);
+    toScene(body.ellipse.q, minor);
+    body.ellipse.a = a;
+    body.ellipse.e = e;
+    body.ellipse.anomaly = anomaly;
+    const perUnit = KM / body.orbitFrame.metresPerUnit;
+    const at = toScene(this.scratch, state.position);
+    moveFrame(body.frame, set(at, at.x * perUnit, at.y * perUnit, at.z * perUnit));
   }
 }

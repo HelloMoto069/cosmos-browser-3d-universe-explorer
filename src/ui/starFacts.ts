@@ -1,13 +1,11 @@
 import { LIGHT_YEAR, PARSEC } from '../engine/core/units';
-import type { StarCatalog } from '../engine/stars/catalog';
+import { DRIFT_YEARS, type StarCatalog } from '../engine/stars/catalog';
 import { apparentMagnitude, estimateStar } from '../engine/stars/starPhysics';
 import { formatNumber } from './format';
 
 const LY_PER_PC = PARSEC / LIGHT_YEAR;
 /** Hipparcos distances become doubtful beyond about this many parsecs. */
 const FAR = 100;
-/** Years from 2000 after which the fastest stars have visibly moved. */
-const DRIFT_YEARS = 500;
 
 export interface StarFacts {
   subtitle: string;
@@ -50,7 +48,15 @@ export function starFacts(catalog: StarCatalog, index: number, year: number): St
         : 'Temperature and size are worked out from its brightness and colour. Its surface is drawn plain.',
     );
   }
-  if (Math.abs(year - 2000) > DRIFT_YEARS) notes.push('Stars are shown where they were in the year 2000. Over centuries the nearest ones drift.');
+  const { speed, approachKnown } = catalog.motion(index);
+  notes.push(
+    speed === 0
+      ? 'Its motion is unknown or doubtful, so it is kept still.'
+      : approachKnown
+        ? 'It moves in a straight line at its measured speed.'
+        : 'Only its motion across the sky has been measured, not whether it comes closer.',
+  );
+  if (Math.abs(year - 2000) > DRIFT_YEARS) notes.push('Real stars are shown moving for a million years at most. Later their paths round the galaxy bend too much.');
   const designation = catalog.designation(index);
   return {
     subtitle: designation === catalog.name(index) ? 'Star' : `Star, ${designation}`,

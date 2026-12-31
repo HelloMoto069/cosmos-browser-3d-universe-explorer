@@ -6,6 +6,11 @@ export const starFieldVertex = /* glsl */ `
 /** Magnitude seen from 10 parsecs. */
 attribute float magnitude;
 attribute vec3 tint;
+#ifdef MOVING
+/** Tenths of a kilometre per second, and the parsecs each has covered since 2000. */
+attribute vec3 velocity;
+uniform float uDrift;
+#endif
 uniform float uPixelRatio;
 /** Faintest magnitude shown. */
 uniform float uLimit;
@@ -13,7 +18,11 @@ uniform float uFade;
 varying vec3 vColor;
 
 void main() {
+#ifdef MOVING
+  vec4 mv = modelViewMatrix * vec4(position + velocity * uDrift, 1.0);
+#else
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
+#endif
   // Scaled first, so squares of tiny or huge distances stay inside the float range.
   float reach = max(max(abs(mv.x), abs(mv.y)), max(abs(mv.z), 1e-12));
   float parsecs = reach * length(mv.xyz / reach);
@@ -45,8 +54,10 @@ void main() {
 `;
 
 export const lineVertex = /* glsl */ `
+attribute vec3 velocity;
+uniform float uDrift;
 void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position + velocity * uDrift, 1.0);
 }
 `;
 

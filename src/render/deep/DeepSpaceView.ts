@@ -1,7 +1,7 @@
 import type { Scene, WebGLRenderer } from 'three';
 import { bandStarId, galaxyId, galaxyKey, galaxyName, type DeepSpace } from '../../engine/deepSpace';
 import type { Engine } from '../../engine/Engine';
-import { rotate, rotateInverse } from '../../engine/core/quatd';
+import { multiply, quat, rotate, rotateInverse, type Quatd } from '../../engine/core/quatd';
 import { MEGAPARSEC, PARSEC } from '../../engine/core/units';
 import { copy, dot, length, normalize, scale, set, vec3, type Vec3d } from '../../engine/core/vec3d';
 import type { GalaxyEntry } from '../../engine/procgen/galaxyField';
@@ -35,6 +35,10 @@ export class DeepSpaceView {
   private readonly far = vec3();
   private readonly at = vec3();
   private readonly local = vec3();
+  /** From the current galaxy's axes, and the universe's, to the camera frame's. */
+  private readonly axes = quat();
+  private readonly farAxes = quat();
+  private readonly facing = quat();
   private limit = 6.5;
   private fade = 0;
   private frame = 0;
@@ -56,20 +60,25 @@ export class DeepSpaceView {
     engine.faintest = options.faintest;
     copy(eye, deep.relativeTo(camera, current.frame, PARSEC));
     copy(far, deep.relativeTo(camera, engine.frames.universe, MEGAPARSEC));
+    engine.axesOf(this.axes, current.frame);
+    engine.axesOf(this.farAxes, engine.frames.universe);
+    // The camera's orientation along the galaxy's own axes.
+    const { x, y, z, w } = this.axes;
+    multiply(this.facing, quat(-x, -y, -z, w), camera.orientation);
     this.fade = smoothstep(APPEAR_FROM, APPEAR_BY, length(far));
 
     const pixels = (current.model.spec.radius / Math.max(1, length(eye))) * view.focal;
     const strength = smoothstep(18, 60, pixels);
-    this.volume.update(gl, current, eye, camera.orientation, view, strength, seconds);
+    this.volume.update(gl, current, eye, this.facing, view, strength, seconds);
     this.volume.prune((key) => deep.galaxies.has(galaxyId(key)));
-    this.sprites.update(deep, far, view.focal, this.volume.ready ? strength : 0, this.fade);
+    this.sprites.update(deep, far, this.farAxes, view.focal, this.volume.ready ? strength : 0, this.fade);
 
     this.limit = Math.min(options.faintest, deep.streamer.complete);
     const inParsecs = (frame: Parameters<Engine['relative']>[1], position: Vec3d) => {
       const r = engine.relative(this.at, frame, position);
       return scale(r, r, 1 / PARSEC);
     };
-    this.stars.update(deep, eye, (s) => inParsecs(s.frame, s.position), this.limit, gl.getPixelRatio(), seconds);
+    this.stars.update(deep, eye, this.axes, (s) => inParsecs(s.frame, s.position), this.limit, gl.getPixelRatio(), seconds);
     this.spheres.update(engine, [...deep.systems.values()].flatMap((s) => s.stars), view);
     this.planets.update(engine, view, options.orbits, gl.getPixelRatio());
     if (this.frame++ % RENAME_EVERY === 0) this.chooseNames(engine);
@@ -115,22 +124,24 @@ export class DeepSpaceView {
     normalize(ray, rotate(ray, engine.camera.orientation, ray));
     const narrow = Math.cos(Math.atan(PICK_REACH / view.focal)) - 1e-9;
     let best: { id: string; score: number } | null = null;
-    const offer = (p: Vec3d, brightness: number, id: () => string) => {
-      const m = this.project(engine, view, p);
+    const { deep, eye, at, axes, farAxes } = this;
+    const offer = (p: Vec3d, turn: Quatd, brightness: number, id: () => string) => {
+      const m = this.project(engine, view, rotate(p, turn, p));
       const away = Math.hypot(m.x - x, m.y - y);
       const score = away + 2 * brightness;
       if (this.ahead && away < PICK_REACH && (!best || score < best.score)) best = { id: id(), score };
     };
-    const { deep, eye, at } = this;
+    const inGalaxy = rotateInverse(vec3(), axes, ray);
+    const inUniverse = rotateInverse(vec3(), farAxes, ray);
     for (const band of deep.streamer.bands) {
       if (!band) continue;
       const [ox, oy, oz] = [band.anchor.x - eye.x, band.anchor.y - eye.y, band.anchor.z - eye.z];
       for (let i = 0; i < band.count; i++) {
         const p = set(at, band.positions[i * 3]! + ox, band.positions[i * 3 + 1]! + oy, band.positions[i * 3 + 2]! + oz);
         const d = length(p);
-        if (dot(p, ray) < narrow * d) continue;
+        if (dot(p, inGalaxy) < narrow * d) continue;
         const magnitude = apparentMagnitude(band.magnitude[i]!, d);
-        if (magnitude < this.limit) offer(p, magnitude, () => bandStarId(deep.current.model.spec.key, band, i));
+        if (magnitude < this.limit) offer(p, axes, magnitude, () => bandStarId(deep.current.model.spec.key, band, i));
       }
     }
     if (this.fade > 0.5) {
@@ -138,7 +149,7 @@ export class DeepSpaceView {
         const p = set(at, e.position.x - this.far.x, e.position.y - this.far.y, e.position.z - this.far.z);
         const d = length(p);
         // Bigger on screen counts as brighter.
-        if (dot(p, ray) >= narrow * d) offer(p, 4 + Math.log2(d / e.size / 5), () => galaxyId(e.key));
+        if (dot(p, inUniverse) >= narrow * d) offer(p, farAxes, 4 + Math.log2(d / e.size / 5), () => galaxyId(e.key));
       }
     }
     return best;
@@ -158,6 +169,7 @@ export class DeepSpaceView {
 
   private galaxyMarker(engine: Engine, view: FrameView, key: string, name: string, position: Vec3d, show: boolean): Marker {
     const p = set(this.at, position.x - this.far.x, position.y - this.far.y, position.z - this.far.z);
+    rotate(p, this.farAxes, p);
     const distance = length(p) * MEGAPARSEC;
     // No disc is given, since a galaxy does not hide what lies behind it.
     return { ...this.project(engine, view, p), id: galaxyId(key), name, kind: 'galaxy', rank: 5, distance, pixelRadius: 0, show: show && this.ahead, reach: PICK_REACH };
@@ -175,6 +187,7 @@ export class DeepSpaceView {
       if (list.length > 40) list.pop();
     }
     const facing = rotate(vec3(), engine.camera.orientation, vec3(0, 0, -1));
+    rotateInverse(facing, this.farAxes, facing);
     this.named = list
       .map((l) => l.e)
       .filter((e) => dot(set(this.at, e.position.x - far.x, e.position.y - far.y, e.position.z - far.z), facing) > 0)

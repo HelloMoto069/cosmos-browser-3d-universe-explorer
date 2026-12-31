@@ -81,3 +81,13 @@ export const SOLAR_SYSTEM = raw as unknown as {
   nutationAngles: Record<string, NutationAngles>;
   bodies: BodyData[];
 };
+
+/** Days the Moon takes round the Earth, against the stars. */
+export const MONTH = 27.321_661;
+
+/** Days a body takes round its orbit, or null for the Sun. */
+export function orbitPeriod(body: BodyData): number | null {
+  if (body.id === 'moon') return MONTH;
+  if (body.planet) return (360 * 36_525) / body.planet.near.rate[3]!;
+  return body.moonFit ? 360 / Math.abs(body.moonFit.longitude[1]) : null;
+}

@@ -1,19 +1,28 @@
 import type { Vec3d } from '../core/vec3d';
-import { blocks, byteLength, HEADER_BYTES, MAGIC, MILLI, NO_COLOR, VERSION, type StarBlocks, type StarText } from './format';
+import { blocks, byteLength, DECI, HEADER_BYTES, MAGIC, MILLI, NO_COLOR, PC_PER_YEAR, UNPLACED_DISTANCE, VERSION, type StarBlocks, type StarText } from './format';
 
 export interface StarMatch {
   index: number;
   name: string;
 }
 
+/**
+ * Years for which stars are taken to move in straight lines. Later on their paths round the galaxy
+ * bend too much, and they would scatter, so they stop there.
+ */
+export const DRIFT_YEARS = 1_000_000;
+
 /** The star catalogue in memory. Positions are parsecs from the Sun, along scene axes. */
 export class StarCatalog {
+  /** Parsecs moved since 2000 per stored step of velocity. */
+  drift = 0;
   /** Stars with a real 3D position. The Sun is star 0. */
   readonly count: number;
   /** Naked-eye stars whose distance is unknown. They follow the others. */
   readonly unplaced: number;
   readonly text: StarText;
   readonly fields: StarBlocks;
+  private readonly at: Vec3d = { x: 0, y: 0, z: 0 };
   private readonly searchable: { index: number; name: string; keys: string[] }[];
 
   constructor(buffer: ArrayBuffer, text: StarText) {
@@ -43,22 +52,38 @@ export class StarCatalog {
     return this.count + this.unplaced;
   }
 
+  /** Moves every star to where it is this many years after 2000. */
+  setYears(years: number): void {
+    this.drift = (Math.min(DRIFT_YEARS, Math.max(-DRIFT_YEARS, years)) * PC_PER_YEAR) / DECI;
+  }
+
+  /** Speed in km/s, and whether any of it is known to be along the line of sight, which often was not measured. */
+  motion(index: number): { speed: number; approachKnown: boolean } {
+    const { positions: p, velocity: v } = this.fields;
+    const [i, j, k] = [index * 3, index * 3 + 1, index * 3 + 2];
+    const along = (p[i]! * v[i]! + p[j]! * v[j]! + p[k]! * v[k]!) / Math.hypot(p[i]!, p[j]!, p[k]!);
+    // Rounding alone can leave a step.
+    return { speed: Math.hypot(v[i]!, v[j]!, v[k]!) / DECI, approachKnown: Math.abs(along) > 1 };
+  }
+
   hasDistance(index: number): boolean {
     return index < this.count;
   }
 
   position(out: Vec3d, index: number): Vec3d {
-    const p = this.fields.positions;
-    out.x = p[index * 3]!;
-    out.y = p[index * 3 + 1]!;
-    out.z = p[index * 3 + 2]!;
+    const { positions: p, velocity: v } = this.fields;
+    // Only the direction of a star without a distance is known, and it is stored at 1 parsec.
+    const t = this.hasDistance(index) ? this.drift : this.drift / UNPLACED_DISTANCE;
+    out.x = p[index * 3]! + v[index * 3]! * t;
+    out.y = p[index * 3 + 1]! + v[index * 3 + 1]! * t;
+    out.z = p[index * 3 + 2]! + v[index * 3 + 2]! * t;
     return out;
   }
 
   /** Distance from the Sun in parsecs. */
   distance(index: number): number {
-    const p = this.fields.positions;
-    return Math.hypot(p[index * 3]!, p[index * 3 + 1]!, p[index * 3 + 2]!);
+    const p = this.position(this.at, index);
+    return Math.hypot(p.x, p.y, p.z);
   }
 
   /** Brightness at 10 parsecs. For a star without a distance, brightness from Earth. */
@@ -89,11 +114,12 @@ export class StarCatalog {
 
   /** The closest star to a point, in parsecs from the Sun. */
   nearest(p: Vec3d): { index: number; distance: number } {
-    const a = this.fields.positions;
+    const { positions: a, velocity: v } = this.fields;
+    const t = this.drift;
     let best = Infinity;
     let index = 0;
     for (let i = 0, k = 0; i < this.count; i++, k += 3) {
-      const [dx, dy, dz] = [a[k]! - p.x, a[k + 1]! - p.y, a[k + 2]! - p.z];
+      const [dx, dy, dz] = [a[k]! + v[k]! * t - p.x, a[k + 1]! + v[k + 1]! * t - p.y, a[k + 2]! + v[k + 2]! * t - p.z];
       const d = dx * dx + dy * dy + dz * dz;
       if (d < best) {
         best = d;
@@ -103,7 +129,7 @@ export class StarCatalog {
     return { index, distance: Math.sqrt(best) };
   }
 
-  /** Stars within a distance of a star, itself included. */
+  /** Stars within a distance of a star in the year 2000, itself included. */
   within(center: number, parsecs: number): number[] {
     const a = this.fields.positions;
     const [x, y, z] = [a[center * 3]!, a[center * 3 + 1]!, a[center * 3 + 2]!];

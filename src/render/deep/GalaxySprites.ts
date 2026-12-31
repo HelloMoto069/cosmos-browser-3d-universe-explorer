@@ -9,7 +9,9 @@ import {
 } from 'three';
 import type { DeepSpace, Galaxy } from '../../engine/deepSpace';
 import { MEGAPARSEC, PARSEC } from '../../engine/core/units';
-import type { Vec3d } from '../../engine/core/vec3d';
+import { rotate, type Quatd } from '../../engine/core/quatd';
+import { vec3, type Vec3d } from '../../engine/core/vec3d';
+import { TURN_AT_SUN } from '../../engine/sim/galaxyTurn';
 import { FIELD_REACH, type GalaxyEntry } from '../../engine/procgen/galaxyField';
 import { geometryBytes } from '../geometryBytes';
 import type { ResourceTracker } from '../ResourceTracker';
@@ -27,6 +29,7 @@ export class GalaxySprites {
   private readonly resources: ResourceTracker;
   private others: Sprites | null = null;
   private readonly home: Sprites;
+  private readonly offset = vec3();
   private entries: GalaxyEntry[] = [];
   private dimmed = -1;
 
@@ -38,11 +41,12 @@ export class GalaxySprites {
   }
 
   /**
-   * `eye` is the camera in megaparsecs from the Milky Way. `strength` is how much of the current
+   * `eye` is the camera in megaparsecs from the Milky Way, along the universe's axes, which `axes` turns
+   * to the camera frame's. `strength` is how much of the current
    * galaxy its full glow already shows. `fade` hides the others, whose places are made up, from
    * inside the Milky Way.
    */
-  update(deep: DeepSpace, eye: Vec3d, focal: number, strength: number, fade: number): void {
+  update(deep: DeepSpace, eye: Vec3d, axes: Quatd, focal: number, strength: number, fade: number): void {
     if (this.entries !== deep.field) {
       this.entries = deep.field;
       if (this.others) this.drop(this.others);
@@ -50,12 +54,13 @@ export class GalaxySprites {
       this.dimmed = -1;
     }
     const isHome = deep.current === deep.milkyWay;
-    this.place(this.home, eye, focal, 1);
+    const place = (s: Sprites, f: number) => this.place(s, eye, axes, focal, f, TURN_AT_SUN * deep.years);
+    place(this.home, 1);
     this.home.visible = true;
     this.weigh(this.home, 0, isHome ? 1 - strength : 1);
     if (!this.others) return;
     this.others.visible = fade > 0.01;
-    this.place(this.others, eye, focal, fade);
+    place(this.others, fade);
     const { key } = deep.current.model.spec;
     const at = isHome ? -1 : this.entries.findIndex((e) => e.key === key);
     if (this.dimmed !== at && this.dimmed >= 0) this.weigh(this.others, this.dimmed, 1);
@@ -63,8 +68,11 @@ export class GalaxySprites {
     this.dimmed = at;
   }
 
-  private place(sprites: Sprites, eye: Vec3d, focal: number, fade: number): void {
-    sprites.position.set(-eye.x, -eye.y, -eye.z);
+  private place(sprites: Sprites, eye: Vec3d, axes: Quatd, focal: number, fade: number, turn: number): void {
+    const p = rotate(this.offset, axes, eye);
+    sprites.position.set(-p.x, -p.y, -p.z);
+    sprites.quaternion.set(axes.x, axes.y, axes.z, axes.w);
+    sprites.material.uniforms.uTurn!.value = turn;
     sprites.material.uniforms.uFocal!.value = focal;
     sprites.material.uniforms.uFade!.value = fade;
   }
@@ -100,7 +108,7 @@ export class GalaxySprites {
       new ShaderMaterial({
         vertexShader: spriteVertex,
         fragmentShader: spriteFragment,
-        uniforms: { uFocal: { value: 1 }, uFade: { value: 1 }, uReach: { value: reach } },
+        uniforms: { uFocal: { value: 1 }, uFade: { value: 1 }, uReach: { value: reach }, uTurn: { value: 0 }, uUnit: { value: RADIUS } },
         blending: AdditiveBlending,
         depthTest: false,
         depthWrite: false,

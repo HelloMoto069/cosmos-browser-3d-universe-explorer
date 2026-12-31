@@ -1,6 +1,7 @@
 import {
   copyQuat,
   conjugate,
+  fromAxisAngle,
   multiply,
   normalizeQuat,
   quat,
@@ -138,6 +139,15 @@ export function relativeOrientation(out: Quatd, from: Frame, to: Frame): Quatd {
   orientationToAncestor(qA, from, top);
   orientationToAncestor(qB, to, top);
   return multiply(out, conjugate(qB, qB), qA);
+}
+
+/** Turns a traveller about its frame's origin, `axis` being a unit vector. */
+export function turnTraveller(t: Traveller, axis: Vec3d, angle: number): Quatd {
+  const q = fromAxisAngle(qB, axis, angle);
+  rotate(t.position, q, t.position);
+  rotate(t.velocity, q, t.velocity);
+  normalizeQuat(t.orientation, multiply(t.orientation, q, t.orientation));
+  return q;
 }
 
 /** Something that moves through the frame tree. Velocity is m/s, in the current frame's axes. */

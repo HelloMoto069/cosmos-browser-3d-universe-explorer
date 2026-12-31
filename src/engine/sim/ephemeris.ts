@@ -2,8 +2,9 @@ import { AstroTime, GeoMoonState } from 'astronomy-engine';
 import { rotate, quat, type Quatd } from '../core/quatd';
 import { AU, KM } from '../core/units';
 import { addScaled, scale, set, vec3, type Vec3d } from '../core/vec3d';
-import { SOLAR_SYSTEM, type BodyData, type ElementRow, type MoonFit } from './bodyData';
-import { DEG, ellipse, fromElements, fromState, pointAt, type Ellipse } from './kepler';
+import { MONTH, SOLAR_SYSTEM, type BodyData, type ElementRow, type MoonFit } from './bodyData';
+import { insideData } from './dataRange';
+import { DEG, ellipse, fromElements, fromState, pointAt, solveKepler, type Ellipse } from './kepler';
 import { equatorialToEcliptic, poleOrientation } from './rotation';
 
 /**
@@ -33,13 +34,15 @@ export interface OrbitState {
 const scratch = vec3();
 
 function planetEllipse(out: Ellipse, row: ElementRow & { extra?: number[] }, t: number): Ellipse {
-  const at = (i: number) => row.value[i]! + row.rate[i]! * t;
+  const inside = insideData(t * DAYS_PER_CENTURY) / DAYS_PER_CENTURY;
+  const at = (i: number) => row.value[i]! + row.rate[i]! * inside;
   const [a, e, i, longitude, periapsis, node] = [at(0), at(1), at(2), at(3), at(4), at(5)];
   let m = longitude - periapsis;
   if (row.extra) {
     const [b, c, s, f] = row.extra as [number, number, number, number];
-    m += b * t * t + c * Math.cos(f * t * DEG) + s * Math.sin(f * t * DEG);
+    m += b * inside * inside + c * Math.cos(f * inside * DEG) + s * Math.sin(f * inside * DEG);
   }
+  m += (row.rate[3]! * (t - inside)) % 360;
   return fromElements(
     out,
     a * AU_KM,
@@ -80,10 +83,11 @@ function solvePlanet(out: OrbitState, body: BodyData, days: number): void {
 /** Moon position from a fitted orbit: an ellipse whose node and periapsis turn steadily. */
 export function solveFittedMoon(out: OrbitState, f: MoonFit, plane: Quatd, days: number): void {
   const [l0, l1, l2] = f.longitude;
-  let longitude = l0 + ((l1 * days) % 360) + l2 * days * days;
-  if (f.swing) longitude += f.swing[0] * Math.sin((f.swing[1] * days + f.swing[2]) * DEG);
-  const node = Math.atan2(f.tilt[1], f.tilt[0]) + f.nodeRate * days * DEG;
-  const periapsis = Math.atan2(f.e[1], f.e[0]) + f.apsisRate * days * DEG;
+  const inside = insideData(days);
+  let longitude = l0 + ((l1 * days) % 360) + l2 * inside * inside;
+  if (f.swing) longitude += f.swing[0] * Math.sin((f.swing[1] * inside + f.swing[2]) * DEG);
+  const node = Math.atan2(f.tilt[1], f.tilt[0]) + f.nodeRate * inside * DEG;
+  const periapsis = Math.atan2(f.e[1], f.e[0]) + f.apsisRate * inside * DEG;
   fromElements(
     out.ellipse,
     f.aKm,
@@ -111,11 +115,17 @@ const MOON = SOLAR_SYSTEM.bodies.find((b) => b.id === 'moon')!;
 const MOON_SHARE = MOON.gm / (EARTH.gm + MOON.gm);
 
 function solveMoon(out: OrbitState, days: number): void {
-  const s = GeoMoonState(AstroTime.FromTerrestrialTime(days));
+  const inside = insideData(days);
+  const s = GeoMoonState(AstroTime.FromTerrestrialTime(inside));
   equatorialToEcliptic(out.position, scale(out.position, s, AU_KM));
   set(scratch, s.vx, s.vy, s.vz);
   equatorialToEcliptic(scratch, scale(scratch, scratch, AU_KM / DAY_SECONDS));
   fromState(out.ellipse, out.position, scratch, EARTH.gm + MOON.gm);
+  if (days === inside) return;
+  const { e, anomaly } = out.ellipse;
+  const turned = 2 * Math.PI * (((days - inside) / MONTH) % 1);
+  out.ellipse.anomaly = solveKepler(anomaly - e * Math.sin(anomaly) + turned, e);
+  pointAt(out.position, out.ellipse, out.ellipse.anomaly);
 }
 
 const moonState: OrbitState = { position: vec3(), ellipse: ellipse() };

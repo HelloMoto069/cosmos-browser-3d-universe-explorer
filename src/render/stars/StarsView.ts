@@ -1,7 +1,7 @@
 import type { Scene } from 'three';
 import type { Engine } from '../../engine/Engine';
-import { UNPLACED_DISTANCE } from '../../engine/Engine';
-import { rotate, rotateInverse } from '../../engine/core/quatd';
+import { UNPLACED_DISTANCE } from '../../engine/stars/format';
+import { quat, rotate, rotateInverse } from '../../engine/core/quatd';
 import { AU, PARSEC } from '../../engine/core/units';
 import { copy, dot, length, normalize, scale, set, vec3, type Vec3d } from '../../engine/core/vec3d';
 import type { StarCatalog } from '../../engine/stars/catalog';
@@ -22,13 +22,15 @@ const PICK_REACH = 14;
 const FADE_FROM = Math.log10(100 * AU);
 const FADE_TO = Math.log10(6324 * AU);
 
-/** Everything about real stars. All frames share the same axes, so no rotation is needed here. */
+/** Everything about real stars. Drawn along the camera frame's axes, which can be turned from the galaxy's. */
 export class StarsView {
   private readonly field: StarField;
   private readonly bodies: StarBodies;
   private readonly lines: ConstellationLines;
   private readonly named: number[];
   private readonly sun = vec3();
+  /** From the galaxy's axes to the camera frame's. */
+  private readonly axes = quat();
   private readonly at = vec3();
   private readonly local = vec3();
   private readonly nearAt = new Map<number, Vec3d>();
@@ -49,6 +51,7 @@ export class StarsView {
     engine.relative(this.sun, engine.frames.system, ORIGIN);
     this.fade = 1 - smoothstep(FADE_FROM, FADE_TO, Math.log10(length(this.sun) + 1));
     scale(this.sun, this.sun, 1 / PARSEC);
+    engine.axesOf(this.axes, engine.frames.galaxy);
     const stars: Star[] = [];
     for (const system of engine.starSystems?.loaded.values() ?? []) stars.push(...system.stars);
 
@@ -59,8 +62,8 @@ export class StarsView {
       this.nearAt.set(s.index!, scale(r, r, 1 / PARSEC));
     }
     const near = Array.from(this.nearAt, ([index, at]) => ({ index, at }));
-    this.field.update(this.sun, near, this.fade, limit, pixelRatio);
-    this.lines.update(this.sun, this.fade, constellations);
+    this.field.update(this.sun, this.axes, near, this.fade, limit, pixelRatio);
+    this.lines.update(this.sun, this.axes, this.fade, constellations);
     this.bodies.update(engine, stars, view);
   }
 
@@ -106,7 +109,7 @@ export class StarsView {
     const { catalog, at, sun } = this;
     const near = this.nearAt.get(index);
     if (near) return copy(at, near);
-    catalog.position(at, index);
+    rotate(at, this.axes, catalog.position(at, index));
     if (!catalog.hasDistance(index)) return scale(at, at, UNPLACED_DISTANCE);
     return set(at, at.x + sun.x, at.y + sun.y, at.z + sun.z);
   }

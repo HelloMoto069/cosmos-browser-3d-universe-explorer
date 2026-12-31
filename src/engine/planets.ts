@@ -3,6 +3,7 @@ import { fromAxisAngle, fromUnitVectors, multiply, quat, type Quatd } from './co
 import { AU, KM } from './core/units';
 import { addScaled, cross, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
 import { planPlanets, type PlanetPlan } from './procgen/planets';
+import { tooFast } from './sim/dataRange';
 import { ellipse, fromElements, pointAt, solveKepler, type Ellipse } from './sim/kepler';
 import type { Star } from './stars/starSystems';
 
@@ -26,6 +27,11 @@ export interface Planet {
   /** Days. */
   readonly period: number;
   readonly axis: Vec3d;
+  /** Not moving along its orbit, or not turning, because time runs too fast to show it. */
+  held: boolean;
+  spinHeld: boolean;
+  /** False until first put in its place. */
+  placed: boolean;
 }
 
 export const planetId = (star: string, n: number): string => `${star}#${n}`;
@@ -83,6 +89,9 @@ export function addPlanets(star: Star, seed: number, mass: number, companion: nu
       // Kepler's third law, in years, AU and solar masses.
       period: Math.sqrt(plan.semiMajorAxis ** 3 / mass) * 365.25,
       axis,
+      held: false,
+      spinHeld: false,
+      placed: false,
     });
   });
 }
@@ -90,13 +99,23 @@ export function addPlanets(star: Star, seed: number, mass: number, companion: nu
 const at = vec3();
 const spin = quat();
 
-/** Moves a star's planets along their orbits. `days` since the start of 2000. */
-export function movePlanets(star: Star, days: number): void {
+/** Moves a star's planets along their orbits. `days` since the start of 2000. `rate` and `jumped` are as for the Solar System. */
+export function movePlanets(star: Star, days: number, rate = 0, jumped = false): void {
   for (const p of star.planets) {
+    const force = jumped || !p.placed;
+    p.placed = true;
+    p.held = tooFast(rate, p.period);
+    p.spinHeld = tooFast(rate, p.plan.day / 24);
+    if (force || !p.spinHeld) {
+      fromUnitVectors(p.orientation, UP, p.axis);
+      multiply(p.orientation, p.orientation, fromAxisAngle(spin, UP, TAU * (((days * 24) / p.plan.day) % 1)));
+    }
+    if (p.held && !force) {
+      p.frame.lastMove = 0;
+      continue;
+    }
     p.ellipse.anomaly = solveKepler(p.plan.anomaly + TAU * ((days / p.period) % 1), p.plan.eccentricity);
     pointAt(at, p.ellipse, p.ellipse.anomaly);
     moveFrame(p.frame, set(at, at.x + star.position.x, at.y + star.position.y, at.z + star.position.z));
-    fromUnitVectors(p.orientation, UP, p.axis);
-    multiply(p.orientation, p.orientation, fromAxisAngle(spin, UP, TAU * (((days * 24) / p.plan.day) % 1)));
   }
 }

@@ -43,7 +43,7 @@ export class OrbitLines {
           new ShaderMaterial({
             vertexShader: orbitVertex,
             fragmentShader: orbitFragment,
-            uniforms: { uColor: { value: color.convertLinearToSRGB() }, uAlpha: { value: 0 } },
+            uniforms: { uColor: { value: color.convertLinearToSRGB() }, uAlpha: { value: 0 }, uHeld: { value: 0 } },
             transparent: true,
             depthWrite: false,
           }),
@@ -61,6 +61,7 @@ export class OrbitLines {
       line.visible = alpha > 0.01;
       if (!line.visible) continue;
       line.material.uniforms.uAlpha!.value = alpha;
+      line.material.uniforms.uHeld!.value = body.held ? 1 : 0;
       const { ellipse } = body;
       const c = engine.relative(this.center, body.orbitFrame!, body.orbitCenter ?? ORIGIN);
       const out = at.array as Float32Array;

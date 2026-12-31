@@ -1,13 +1,13 @@
-import { Frame, removeFrame } from '../core/frames';
+import { Frame, moveFrame, removeFrame } from '../core/frames';
 import { AU, KM, PARSEC } from '../core/units';
-import { distance, scale, sub, vec3, type Vec3d } from '../core/vec3d';
+import { addScaled, distance, scale, sub, vec3, type Vec3d } from '../core/vec3d';
 import type { StarCatalog } from './catalog';
 import { hashInts, SeedPurpose } from '../core/hash';
 import { addPlanets, type Planet } from '../planets';
 import { estimateStar, massFor, type StarEstimate } from './starPhysics';
 
 /** Stars closer together than this belong to one system. */
-const LINK = (20_000 * AU) / PARSEC;
+export const LINK = (20_000 * AU) / PARSEC;
 /** Radius in metres for a star whose size cannot be estimated: the Sun's. */
 export const SUN_RADIUS = 695_700 * KM;
 const PC_KM = PARSEC / KM;
@@ -49,6 +49,7 @@ export class StarSystems {
   /** The Sun's place in the galaxy frame. */
   private readonly origin: Vec3d;
   private readonly universeSeed: number;
+  private readonly at = vec3();
 
   constructor(catalog: StarCatalog, galaxy: Frame, origin: Vec3d, universeSeed = 0) {
     this.universeSeed = universeSeed;
@@ -64,6 +65,14 @@ export class StarSystems {
       if (found) return found;
     }
     return this.load(index).stars.find((s) => s.index === index)!;
+  }
+
+  /** Carries loaded systems along with their stars. The members of one share its motion. */
+  move(): void {
+    for (const [primary, { frame }] of this.loaded) {
+      const p = this.catalog.position(this.at, primary);
+      moveFrame(frame, addScaled(p, p, this.origin, 1));
+    }
   }
 
   /** Unloads every system for which `keep` says no. */

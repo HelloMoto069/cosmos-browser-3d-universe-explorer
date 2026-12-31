@@ -84,7 +84,7 @@ Made by `npm run heights` into `public/data/heights`. **Changes made:** averaged
 | Constellation lines in `star-names.json` | [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn | BSD 3-Clause |
 | `data/dwarf-stars.json` | E. Mamajek, "A Modern Mean Dwarf Stellar Color and Effective Temperature Sequence", version 2022.04.16. Cite Pecaut & Mamajek (2013), ApJS 208, 9. Copied from the [MeanStars](https://github.com/dsavransky/MeanStars) package | Published measurements; its author asks for the citation |
 
-**Changes made to HYG:** `scripts/build-stars.ts` converts it to a compact binary and turns the axes to the ecliptic. Stars without a distance are kept only if brighter than magnitude 6.5. The star files stay under CC BY-SA 4.0, separately from the code. Full notices ship with the app in `public/data/LICENSES.txt`.
+**Changes made to HYG:** `scripts/build-stars.ts` converts it to a compact binary and turns the axes to the ecliptic. Stars without a distance are kept only if brighter than magnitude 6.5. Velocities are worked out from the proper and radial motions, stars within 20,000 AU of each other share one, and speeds above 600 km/s are dropped. The star files stay under CC BY-SA 4.0, separately from the code. Full notices ship with the app in `public/data/LICENSES.txt`.
 
 Star temperatures use Ballesteros (2012), EPL 97, 34008. Star colours use the CIE 1931 fits of Wyman, Sloan and Shirley (2013), JCGT 2(2).
 
@@ -94,7 +94,7 @@ Everything generated is labelled "Procedural" in the app. It follows these publi
 | Used for | Source |
 |---|---|
 | Mix of star brightness and colour (`data/star-population.json`, made by `npm run population`) | Counted from the HYG Database, so also CC BY-SA 4.0 |
-| Discs, bulge and gas | McMillan (2017), MNRAS 465, 76. Values read from [galpy](https://github.com/jobovy/galpy) |
+| Discs, bulge, gas and the speed the galaxy turns at | McMillan (2017), MNRAS 465, 76. Values read from [galpy](https://github.com/jobovy/galpy) |
 | Sun to centre, 8.122 kpc | GRAVITY Collaboration (2018), A&A 615, L15. Value read from [Astropy](https://www.astropy.org) |
 | Sun's height above the disc | Bennett & Bovy (2019), MNRAS 482, 1417. Value read from Astropy |
 | Spiral arms | Reid et al. (2019), ApJ 885, 131. Values read from [SpiralMap](https://pypi.org/project/SpiralMap/) |
@@ -104,7 +104,7 @@ Everything generated is labelled "Procedural" in the app. It follows these publi
 | Number of planets | Dressing & Charbonneau (2015), ApJ 807, 45; Johnson et al. (2010), PASP 122, 905; Cumming et al. (2008), PASP 120, 531. Taken from the papers' summaries |
 | Planet mass from size | Chen & Kipping (2017), ApJ 834, 17, from memory |
 
-**My own choices, not measurements:** the bar's length, the arms on the far side of the galaxy, the shapes of dust clouds, wide planet orbits, planet colours, the share of each galaxy type, and how strongly arms and glow are brightened.
+**My own choices, not measurements:** the bar's length, the arms on the far side of the galaxy, the shapes of dust clouds, wide planet orbits, planet colours, the share of each galaxy type, and how strongly arms and glow are brightened, how fast other galaxies turn, and that a galaxy turns as one plate.
 
 ## Libraries shipped in the app
 | Library | Licence |

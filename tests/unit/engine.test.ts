@@ -7,7 +7,7 @@ import { AU, LIGHT_SPEED } from '../../src/engine/core/units';
 import { length, vec3 } from '../../src/engine/core/vec3d';
 import { Engine } from '../../src/engine/Engine';
 import { emptyIntent } from '../../src/engine/input/intent';
-import { MAX_UNIX_MS, MIN_UNIX_MS, SimClock } from '../../src/engine/sim/clock';
+import { MAX_UNIX_MS, MIN_UNIX_MS, RATES, SimClock, yearOf, yearStart } from '../../src/engine/sim/clock';
 import { Flight, MAX_LOG_SPEED, MAX_SPEED } from '../../src/engine/sim/flight';
 import { createTestScene } from '../../src/engine/testScene';
 import { generateTestSector } from '../../src/engine/testStars';
@@ -125,18 +125,47 @@ describe('clock', () => {
     expect(clock.unixMs - start).toBeCloseTo(-864e5, 0);
   });
 
-  it('stops at both ends of the planet table', () => {
+  it('has a year and a date for every time it can reach', () => {
+    for (const y of [-1e9, -2_450_000, -270_001, -2999, 0, 1, 1999, 2026, 9999, 270_001, 2_450_000, 1e9]) {
+      expect(Math.abs(yearOf(yearStart(y) + 864e5 * 40) - y)).toBeLessThanOrEqual(0);
+    }
+    expect(formatDate(yearStart(2_450_000) + 1e9)).toEqual({ day: '2,450,000 AD', time: '' });
+    expect(formatDate(yearStart(-2_449_999) + 1e9).day).toBe('2,450,000 BC');
+    expect(formatDate(yearStart(3000)).day).toBe('1 Jan 3000');
+  });
+
+  it('keeps time at every speed, both ways', () => {
+    RATES.forEach(({ seconds }, i) => {
+      const clock = new SimClock(start);
+      clock.changeRate(i);
+      for (let k = 0; k < 60; k++) clock.advance(1 / 60);
+      expect((clock.unixMs - start) / (seconds * 1000)).toBeCloseTo(1, 3);
+      clock.reversed = true;
+      for (let k = 0; k < 60; k++) clock.advance(1 / 60);
+      expect(Math.abs(clock.unixMs - start) / (seconds * 1000)).toBeLessThan(0.001);
+    });
+    // Even in real time, a billion years from now, where a day is only known to a few seconds.
+    const far = new SimClock(yearStart(9e8));
+    const from = far.daysSinceJ2000;
+    for (let k = 0; k < 60 * 600; k++) far.advance(1 / 60);
+    expect((far.daysSinceJ2000 - from) * 86_400).toBeGreaterThan(590);
+  });
+
+  it('stops after a billion years', () => {
     const clock = new SimClock(start);
     clock.changeRate(99);
-    clock.advance(1e4);
-    expect([clock.unixMs, clock.paused]).toEqual([MAX_UNIX_MS, true]);
+    clock.advance(1e3);
+    // Days are only known to a few seconds this far out.
+    expect(Math.abs(clock.unixMs - MAX_UNIX_MS)).toBeLessThan(1e4);
+    expect(clock.paused).toBe(true);
     clock.reversed = true;
     clock.paused = false;
     clock.advance(1);
     expect(clock.paused).toBe(false);
     clock.advance(1e4);
-    expect([clock.unixMs, clock.paused]).toEqual([MIN_UNIX_MS, true]);
-    expect(formatDate(MIN_UNIX_MS).day).toBe('1 Jan 3000 BC');
+    expect(Math.abs(clock.unixMs - MIN_UNIX_MS)).toBeLessThan(1e4);
+    expect(clock.paused).toBe(true);
+    expect(formatDate(yearStart(-2999)).day).toBe('1 Jan 3000 BC');
   });
 });
 

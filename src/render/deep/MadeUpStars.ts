@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Points, ShaderMaterial, type Scene } from 'three';
 import type { DeepSpace, MadeUpStar } from '../../engine/deepSpace';
-import type { Vec3d } from '../../engine/core/vec3d';
+import { rotate, type Quatd } from '../../engine/core/quatd';
+import { set, vec3, type Vec3d } from '../../engine/core/vec3d';
 import { BANDS, type BandStars } from '../../engine/procgen/starCells';
 import { estimateStar } from '../../engine/stars/starPhysics';
 import { geometryBytes } from '../geometryBytes';
@@ -34,6 +35,7 @@ function tintOf(magnitude: number, colorIndex: number): [number, number, number]
 export class MadeUpStars {
   private readonly bands: Band[];
   private readonly near: Cloud;
+  private readonly offset = vec3();
   private readonly scene: Scene;
   private readonly resources: ResourceTracker;
 
@@ -44,8 +46,8 @@ export class MadeUpStars {
     this.near = this.make(NEAR_SLOTS);
   }
 
-  /** `eye` is the camera in parsecs from the current galaxy's centre; `at` gives a loaded star's place from it. */
-  update(deep: DeepSpace, eye: Vec3d, at: (star: MadeUpStar) => Vec3d, limit: number, pixelRatio: number, seconds: number): void {
+  /** `eye` is the camera in parsecs from the current galaxy's centre, and `axes` turns the galaxy's axes to the camera frame's; `at` gives a loaded star's place from it. */
+  update(deep: DeepSpace, eye: Vec3d, axes: Quatd, at: (star: MadeUpStar) => Vec3d, limit: number, pixelRatio: number, seconds: number): void {
     const loaded = [...deep.systems.values()].flatMap((s) => s.stars);
     this.bands.forEach((band, i) => {
       const stars = deep.streamer.bands[i]!;
@@ -57,7 +59,9 @@ export class MadeUpStars {
       }
       band.fade = Math.min(1, band.fade + seconds / FADE_SECONDS);
       const { anchor } = stars;
-      band.cloud.position.set(anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z);
+      const p = rotate(this.offset, axes, set(this.offset, anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z));
+      band.cloud.position.set(p.x, p.y, p.z);
+      band.cloud.quaternion.set(axes.x, axes.y, axes.z, axes.w);
       this.tune(band.cloud, limit, pixelRatio, band.fade);
       this.hide(band, loaded);
     });

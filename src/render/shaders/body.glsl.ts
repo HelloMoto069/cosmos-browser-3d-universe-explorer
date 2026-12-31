@@ -225,10 +225,12 @@ export const orbitFragment = /* glsl */ `
 #include <logdepthbuf_pars_fragment>
 uniform vec3 uColor;
 uniform float uAlpha;
+/** 1 if the body goes round too fast to show. The whole orbit is then equally bright. */
+uniform float uHeld;
 varying float vTrail;
 void main() {
   #include <logdepthbuf_fragment>
-  gl_FragColor = vec4(uColor, uAlpha * vTrail);
+  gl_FragColor = vec4(uColor, uAlpha * mix(vTrail, 0.85, uHeld));
 }
 `;
 

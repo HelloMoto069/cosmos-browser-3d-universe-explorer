@@ -1,3 +1,4 @@
+import { yearOf } from '../engine/sim/clock';
 import { AU, KM, LIGHT_SPEED, LIGHT_YEAR, MEGAPARSEC, PARSEC } from '../engine/core/units';
 
 /** Three or four significant digits with thousands separators, no exponent. */
@@ -37,13 +38,21 @@ export function formatStep(metres: number): string {
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** Year for people: 2026, or "3000 BC". There is no year 0; astronomers' year 0 is 1 BC. */
-export const formatYear = (year: number): string => (year > 0 ? String(year) : `${1 - year} BC`);
+export function formatYear(year: number): string {
+  if (year <= 0) return `${plain(1 - year)} BC`;
+  return year < 10_000 ? String(year) : `${plain(year)} AD`;
+}
+/** Thousands separators from five digits on. */
+const plain = (n: number): string => (n < 10_000 ? String(n) : n.toLocaleString('en-GB'));
 
 export function formatDate(unixMs: number): { day: string; time: string } {
+  const year = yearOf(unixMs);
+  // Far from today a day and a clock time mean nothing.
+  if (Math.abs(year) >= 10_000) return { day: formatYear(year), time: '' };
   const d = new Date(unixMs);
   const month = d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
   return {
-    day: `${d.getUTCDate()} ${month} ${formatYear(d.getUTCFullYear())}`,
+    day: `${d.getUTCDate()} ${month} ${formatYear(year)}`,
     time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`,
   };
 }

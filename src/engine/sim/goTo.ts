@@ -1,5 +1,5 @@
 import type { Traveller } from '../core/frames';
-import { copyQuat, lookRotation, quat, slerp } from '../core/quatd';
+import { copyQuat, lookRotation, multiply, normalizeQuat, quat, rotate, slerp, type Quatd } from '../core/quatd';
 import { addScaled, cross, dot, length, normalize, scale, set, vec3, type Vec3d } from '../core/vec3d';
 
 const UP: Vec3d = { x: 0, y: 1, z: 0 };
@@ -66,6 +66,13 @@ export class GoTo {
     this.duration = Math.min(8, 3.6 + 0.45 * decades);
   }
 
+  /** Turns the rest of the path about the target. */
+  turn(q: Quatd): void {
+    rotate(this.startDirection, q, this.startDirection);
+    rotate(this.endDirection, q, this.endDirection);
+    normalizeQuat(this.startFacing, multiply(this.startFacing, q, this.startFacing));
+  }
+
   /** Returns true on arrival. */
   step(t: Traveller, dt: number): boolean {
     this.elapsed = Math.min(this.duration, this.elapsed + dt);
@@ -106,6 +113,10 @@ export class LookAt {
 
   constructor(t: Traveller) {
     copyQuat(this.start, t.orientation);
+  }
+
+  turn(q: Quatd): void {
+    normalizeQuat(this.start, multiply(this.start, q, this.start));
   }
 
   /** `offset` runs from the traveller to the target. Returns true when done. */

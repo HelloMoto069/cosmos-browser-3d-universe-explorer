@@ -1,9 +1,10 @@
-import { galaxyKey } from '../engine/deepSpace';
+import { galaxyKey, type Galaxy } from '../engine/deepSpace';
 import type { Engine } from '../engine/Engine';
 import { LIGHT_YEAR, PARSEC } from '../engine/core/units';
 import { SUN_RADIUS_PC } from '../engine/procgen/galaxySpec';
 import type { PlanetType } from '../engine/procgen/planets';
 import { planetWorld, type World } from '../engine/terrain/surface';
+import { galaxyAngle } from '../engine/sim/galaxyTurn';
 import { formatDays, formatNumber } from './format';
 
 const LY_PER_PC = PARSEC / LIGHT_YEAR;
@@ -40,6 +41,7 @@ function airOf({ air, ground }: World): string {
   return air.clouds ? 'Thick, with clouds' : 'Thin and dusty';
 }
 
+const turnTime = (g: Galaxy): string => `${formatNumber((2 * Math.PI) / galaxyAngle(g.model, 1e6))} million years`;
 const kelvin = (k: number): string => `${formatNumber(Math.round(k / 100) * 100)} K`;
 const suns = (v: number): string => `${Number(v.toPrecision(2)).toLocaleString('en-GB')} × the Sun`;
 const earths = (v: number): string => `${Number(v.toPrecision(2)).toLocaleString('en-GB')} × Earth`;
@@ -83,15 +85,17 @@ export function madeUpFacts(engine: Engine, id: string): MadeUpFacts | null {
       measured: [
         ['Sun to centre', `${formatNumber(SUN_RADIUS_PC * LY_PER_PC)} ly`],
         ['Thin disc, scale height', `${formatNumber(300 * LY_PER_PC)} ly`],
+        ['One turn at the Sun', turnTime(deep.milkyWay)],
       ],
       generated: [['Single stars, dust clouds', 'Made up to fit the model']],
       notes: [
         'The overall shape and the near side of the arms follow published measurements. The far side of the arms is a guess.',
+        'It turns as one plate here. Really the stars nearer the centre take less time, and the arms turn at a speed of their own.',
         'The glow is brightened, like a long exposure.',
       ],
       sources: [
         ['Distance to the centre: GRAVITY 2018', 'https://doi.org/10.1051/0004-6361/201833718'],
-        ['Disc and bulge: McMillan 2017', 'https://doi.org/10.1093/mnras/stw2759'],
+        ['Disc, bulge and turning: McMillan 2017', 'https://doi.org/10.1093/mnras/stw2759'],
         ['Arms: Reid et al. 2019', 'https://doi.org/10.3847/1538-4357/ab4a11'],
       ],
     };
@@ -107,6 +111,7 @@ export function madeUpFacts(engine: Engine, id: string): MadeUpFacts | null {
         ['Distance from Milky Way', `${formatNumber((Math.hypot(entry.position.x, entry.position.y, entry.position.z) * 1e6 * LY_PER_PC) / 1e6)} million ly`],
         ['Diameter drawn', `${formatNumber((2 * model.spec.radius * LY_PER_PC) / 1e3)} thousand ly`],
         ['Absolute magnitude', entry.magnitude.toFixed(1)],
+        ...(entry.kind === 'elliptical' ? [] : ([['One turn', turnTime(galaxy)]] as Rows)),
         ...(entry.kind === 'spiral' ? ([['Spiral arms', String(model.spec.arms.length)]] as Rows) : []),
       ],
       notes: ['This galaxy is generated from a seed. The mix of bright and dim galaxies follows real surveys.'],

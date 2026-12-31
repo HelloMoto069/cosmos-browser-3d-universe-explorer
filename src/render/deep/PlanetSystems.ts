@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3, type Scene } from 'three';
 import type { Engine } from '../../engine/Engine';
 import { normalize, sub, vec3 } from '../../engine/core/vec3d';
-import { rotate } from '../../engine/core/quatd';
+import { multiply, quat, rotate } from '../../engine/core/quatd';
 import type { Planet } from '../../engine/planets';
 import { planetWorld } from '../../engine/terrain/surface';
 import type { Star } from '../../engine/stars/starSystems';
@@ -31,6 +31,7 @@ class PlanetSystem {
   private readonly scene: Scene;
   private readonly owned: Scene['children'];
   private readonly toStar = vec3();
+  private readonly turn = quat();
   private readonly pole = vec3();
   private readonly refined = new Set<number>();
   private readonly skies = new Map<string, Sky>();
@@ -42,7 +43,7 @@ class PlanetSystem {
     this.detail = detail;
     this.star = star;
     const sun: ViewBody = { id: star.id, kind: 'star', parent: null, frame: star.frame, position: star.position, radius: star.radius, ellipse: null, orbitFrame: null };
-    const bodies: ViewBody[] = star.planets.map((p) => ({ id: p.id, kind: 'planet', parent: sun, frame: p.frame, position: p.position, radius: p.radius, ellipse: p.ellipse, orbitFrame: p.orbitFrame, orbitCenter: star.position }));
+    const bodies: ViewBody[] = star.planets.map((p) => ({ id: p.id, kind: 'planet', parent: sun, frame: p.frame, position: p.position, radius: p.radius, ellipse: p.ellipse, orbitFrame: p.orbitFrame, orbitCenter: star.position, get held() { return p.held; } }));
     this.view = createView([sun, ...bodies]);
     const before = scene.children.length;
     const colorOf = (id: string) => dotColor(star.planets.find((p) => p.id === id)?.plan.type ?? 'rock');
@@ -130,7 +131,8 @@ class PlanetSystem {
       }
       if (v.pixelRadius > REFINE_AT) this.refine(i, engine);
       mesh.position.set(v.relative.x, v.relative.y, v.relative.z);
-      const q = planet.orientation;
+      const q = engine.axesOf(this.turn, planet.frame);
+      multiply(q, q, planet.orientation);
       mesh.quaternion.set(q.x, q.y, q.z, q.w);
       const s = normalize(this.toStar, sub(this.toStar, sun!.relative, v.relative));
       (mesh.material.uniforms.uSunDir!.value as Vector3).set(s.x, s.y, s.z);

@@ -3,6 +3,7 @@ import {
   placeTraveller,
   relativeOrientation,
   resolveFrame,
+  turnTraveller,
   type Frame,
   type FrameKind,
   type Traveller,
@@ -10,10 +11,11 @@ import {
 import { DeepSpace, galaxyKey, isWithin, type Galaxy } from './deepSpace';
 import { hashString } from './core/hash';
 import { PARSEC } from './core/units';
-import { lookRotation, multiply, normalizeQuat, quat, rotate, rotateInverse } from './core/quatd';
+import { lookRotation, multiply, normalizeQuat, quat, rotate, rotateInverse, type Quatd } from './core/quatd';
 import { addScaled, copy, dot, length, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
 import { InputController } from './input/InputController';
 import type { Intent } from './input/intent';
+import { insideData } from './sim/dataRange';
 import { ACCURATE_FROM, ACCURATE_TO } from './sim/ephemeris';
 import { RATES, SimClock } from './sim/clock';
 import { Flight, MAX_SPEED } from './sim/flight';
@@ -21,7 +23,8 @@ import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
 import { Descent, landingSite, Leveller, nearness, speedLimit } from './sim/hover';
 import { movePlanets, parsePlanetId, type Planet } from './planets';
 import { SolarSystem, type Body } from './solarSystem';
-import type { StarCatalog } from './stars/catalog';
+import { DRIFT_YEARS, type StarCatalog } from './stars/catalog';
+import { UNPLACED_DISTANCE } from './stars/format';
 import { StarSystems, starIndex, type Star } from './stars/starSystems';
 import { inlineGenerate, type Generate } from './streaming/generator';
 import { Ground, HOVER, type Host, type LoadHeights } from './terrain/ground';
@@ -77,7 +80,12 @@ export interface EngineSnapshot {
   paused: boolean;
   reversed: boolean;
   rateLabel: string;
-  lowerAccuracy: boolean;
+  /** How far the planets can be trusted at this date. */
+  accuracy: 'good' | 'lower' | 'approximate';
+  /** What is targeted, or a planet of that star, moves too fast to show. */
+  tooFast: boolean;
+  /** So far from today that the real stars no longer move. */
+  starsStopped: boolean;
   frameName: string;
   frameKind: FrameKind;
   naive: boolean;
@@ -110,8 +118,10 @@ const GALAXY_FIT = 1.9;
 const LOAD_WITHIN = 0.5;
 /** Updates between checks for a star close by. */
 const STAR_CHECK = 10;
-/** Where stars of unknown distance are drawn, in parsecs. Only their direction means anything. */
-export const UNPLACED_DISTANCE = 1000;
+
+/** Parsecs from the centre of a galaxy like ours over which a camera stops being carried round. */
+const CARRIED_WITHIN = 14_000;
+const FREE_BEYOND = 22_000;
 
 const ORIGIN: Vec3d = { x: 0, y: 0, z: 0 };
 const FORWARD: Vec3d = { x: 0, y: 0, z: -1 };
@@ -148,6 +158,8 @@ export class Engine {
   aspect = 16 / 9;
 
   private target: Target;
+  /** The date was set by hand, so even held bodies go to their new places. */
+  private jumped = false;
   private updates = 0;
   private journey: GoTo | Descent | null = null;
   /** A world to descend to once the camera and its heights are there. */
@@ -213,9 +225,7 @@ export class Engine {
     for (const command of this.commands) this.run(command);
     this.commands.length = 0;
     this.clock.advance(realSeconds);
-    this.solar?.update(this.clock.dynamicalDays, this.clock.daysSinceJ2000);
-
-    this.moveMadeUpPlanets();
+    this.moveEverything();
     if (this.updates++ % STAR_CHECK === 0) {
       this.loadStarsNearby();
       this.deep?.update(this.camera, this.target.frame, this.faintest);
@@ -241,6 +251,39 @@ export class Engine {
       resolveFrame(this.camera, this.mayEnter);
     }
     this.updateTerrain(dt);
+  }
+
+  /** Puts everything where it is at the clock's time. The camera comes after. */
+  private moveEverything(): void {
+    const { clock, catalog, deep, jumped } = this;
+    this.solar?.update(clock.dynamicalDays, clock.daysSinceJ2000, clock.rate, jumped);
+    this.jumped = false;
+    for (const star of this.stars()) movePlanets(star, clock.daysSinceJ2000, clock.rate, jumped);
+    if (catalog) {
+      catalog.setYears(clock.yearsSinceJ2000);
+      this.starSystems!.move();
+      const index = this.target.reachable ? null : starIndex(this.target.id);
+      if (index !== null) this.unplaced(this.target.focus, index);
+    }
+    if (deep) this.turnGalaxies(deep);
+  }
+
+  /**
+   * Inside a galaxy the camera is carried round with it. Outside, it stays behind and sees the galaxy
+   * turn, although it still counts its place from the galaxy's centre.
+   */
+  private turnGalaxies(deep: DeepSpace): void {
+    const { camera } = this;
+    const around = camera.frame.kind === 'galaxy' ? [...deep.galaxies.values()].find((g) => g.frame === camera.frame) : undefined;
+    const before = around?.angle ?? 0;
+    deep.turn(this.clock.yearsSinceJ2000);
+    if (!around || around.angle === before) return;
+    const x = (length(camera.position) / around.model.spec.size - CARRIED_WITHIN) / (FREE_BEYOND - CARRIED_WITHIN);
+    const free = Math.min(1, Math.max(0, x));
+    if (free === 0) return;
+    const q = turnTraveller(camera, around.axis, -(((around.angle - before) * (free * free * (3 - 2 * free))) % (2 * Math.PI)));
+    if (this.journey instanceof GoTo) this.journey.turn(q);
+    this.turn?.turn(q);
   }
 
   private fly(intent: Intent, dt: number): void {
@@ -356,6 +399,11 @@ export class Engine {
     return convert(out, frame, position, this.camera.frame, this.camera.position);
   }
 
+  /** Rotation from a frame's axes to the camera frame's, along which everything is drawn. */
+  axesOf(out: Quatd, frame: Frame): Quatd {
+    return relativeOrientation(out, frame, this.camera.frame);
+  }
+
   get targetId(): string {
     return this.target.id;
   }
@@ -391,13 +439,25 @@ export class Engine {
       paused: clock.paused,
       reversed: clock.reversed,
       rateLabel: RATES[clock.rateIndex]!.label,
-      lowerAccuracy: this.solar !== null && (days < ACCURATE_FROM || days > ACCURATE_TO),
+      accuracy: !this.solar || (days >= ACCURATE_FROM && days <= ACCURATE_TO) ? 'good' : days === insideData(days) ? 'lower' : 'approximate',
+      tooFast: this.targetTooFast(),
+      starsStopped: Math.abs(clock.yearsSinceJ2000) > DRIFT_YEARS && this.catalog !== null,
       frameName: frame.name,
       frameKind: frame.kind,
       naive: this.naive,
       step64: steps.frame64,
       step32: steps.naive32,
     };
+  }
+
+  private targetTooFast(): boolean {
+    const { id } = this.target;
+    const planets = this.star(id)?.planets;
+    if (planets) return planets.some((p) => p.held);
+    if (!this.solar || galaxyKey(id) !== null || starIndex(id)) return false;
+    if (id === 'sun') return this.solar.bodies.some((b) => b.kind === 'planet' && b.held);
+    const body = this.planet(id) ?? this.solar.body(id);
+    return body.held || body.spinHeld;
   }
 
   private run(command: Command): void {
@@ -437,9 +497,11 @@ export class Engine {
         break;
       case 'setDate':
         this.clock.setUnixMs(command.unixMs);
+        this.jumped = true;
         break;
       case 'realTime':
         this.clock.setUnixMs(this.realNow());
+        this.jumped = true;
         this.clock.rateIndex = 0;
         this.clock.reversed = false;
         this.clock.paused = false;
@@ -503,16 +565,19 @@ export class Engine {
       const s = starSystems.star(index);
       return { id: s.id, name: s.name, frame: s.frame, focus: s.position, radius: s.radius, reachable: true };
     }
-    const direction = catalog.position(vec3(), index);
-    const focus = addScaled(vec3(), frames.system.position, direction, UNPLACED_DISTANCE);
     return {
       id: `star:${index}`,
       name: catalog.name(index),
       frame: frames.galaxy,
-      focus,
+      focus: this.unplaced(vec3(), index),
       radius: 0,
       reachable: false,
     };
+  }
+
+  /** A far point in the direction of a star whose distance is unknown. */
+  private unplaced(out: Vec3d, index: number): Vec3d {
+    return addScaled(out, this.frames.system.position, this.catalog!.position(out, index), UNPLACED_DISTANCE);
   }
 
   private jumpToSite(id: string): void {
@@ -635,7 +700,7 @@ export class Engine {
   }
 
   private moveMadeUpPlanets(): void {
-    for (const star of this.stars()) movePlanets(star, this.clock.daysSinceJ2000);
+    for (const star of this.stars()) movePlanets(star, this.clock.daysSinceJ2000, this.clock.rate);
   }
 
   private *obstacles(): Generator<Body | Star | Planet> {

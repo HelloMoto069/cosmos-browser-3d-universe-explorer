@@ -2,7 +2,8 @@ stars.bin and the star names in star-names.json
 Adapted from the HYG Database v4.1 by astronexus, https://github.com/astronexus/HYG-Database
 Licensed under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 Changes: converted to a compact binary, axes turned to the ecliptic, and stars without a distance
-kept only if brighter than magnitude 6.5.
+kept only if brighter than magnitude 6.5. Velocities worked out from the listed motions, shared
+between close neighbours, and left out where impossibly fast.
 The mix of made-up stars in the app is counted from the same database, under the same licence.
 
 Constellation lines in star-names.json

@@ -157,3 +157,11 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - Clouds are one flat layer drawn with the sky. They do not swirl or cast shadows from mountains.
 - The camera stays a little higher until fine ground has loaded, so coarse squares cannot cover it.
 - Heights come from grids of 5 to 10 km. The ground is not shown for a world whose height file fails; it stays a smooth ball and the app says so.
+
+## Added after Phase 5: deep time
+- Time runs at up to 10 million years a second, within a billion years of today.
+- JPL's planet formulas run away outside 3000 BC to 3000 AD. Shapes and tilts are kept as they are at the edge, and only the place on the orbit moves on.
+- Orbits and days that repeat more than three times a second are held still. This also keeps the ground from flashing.
+- The star file holds a velocity for every star. The graphics card and the engine use the same formula, so selecting and flying still work. Stars of one system share a velocity.
+- Each galaxy's frame turns, with everything in it. A camera inside is carried round. From 14 to 22 kpc outwards it is gradually let go, so it sees the galaxy turn.
+- Fixed on the way: near the ground, stars and the galaxy's glow were drawn along the world's turning axes, so they pointed the wrong way.

@@ -253,7 +253,7 @@ describe('flying in the Solar System', () => {
     const engine = make();
     const { solar, camera } = engine;
     engine.dispatch({ type: 'select', id: 'sun' });
-    engine.dispatch({ type: 'changeRate', steps: 8 });
+    engine.dispatch({ type: 'changeRate', steps: 7 });
     engine.update(1 / 60);
     camera.frame = engine.frames.system;
     const p = solar!.body('mercury').frame.position;

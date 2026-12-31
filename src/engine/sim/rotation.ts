@@ -1,7 +1,8 @@
 import { SiderealTime } from 'astronomy-engine';
 import { multiply, quat, setQuat, type Quatd } from '../core/quatd';
 import { set, type Vec3d } from '../core/vec3d';
-import { SOLAR_SYSTEM, type BodyData } from './bodyData';
+import { orbitPeriod, SOLAR_SYSTEM, type BodyData } from './bodyData';
+import { insideData } from './dataRange';
 import { DEG } from './kepler';
 
 const DAYS_PER_CENTURY = 36_525;
@@ -60,6 +61,22 @@ function angleSum(
   return sum;
 }
 
+/** Degrees a day the Earth turns against the stars. */
+const EARTH_TURN = 360.985_647_366;
+
+/** Days a body takes to turn once against the stars. */
+export const spinPeriod = (body: BodyData): number => 360 / Math.abs(body.rotation.pm[1] || EARTH_TURN);
+
+/**
+ * Degrees a day a body turns once the data has run out. A moon that keeps one face to its planet goes
+ * on doing so: its two measured speeds differ slightly, which would add up over millions of years.
+ */
+function lastingSpin(body: BodyData): number {
+  const spin = body.rotation.pm[1] ?? 0;
+  const orbit = 360 / (orbitPeriod(body) ?? Infinity);
+  return Math.abs(Math.abs(spin) / orbit - 1) < 1e-3 ? Math.sign(spin) * orbit : spin;
+}
+
 export interface PoleAndSpin {
   ra: number;
   dec: number;
@@ -80,13 +97,14 @@ const earthSpin = (ut: number): number =>
 /** IAU rotation model, in radians. `days` are TDB days since J2000. `ut` is used only for Earth. */
 export function poleAndSpin(body: BodyData, days: number, ut = days): PoleAndSpin {
   const { ra, dec, pm, nutation } = body.rotation;
-  const t = days / DAYS_PER_CENTURY;
+  const inside = insideData(days);
+  const t = inside / DAYS_PER_CENTURY;
   const system = Math.floor(body.naif / 100);
   const quadratic = (c: number[], x: number) => (c[0] ?? 0) + x * ((c[1] ?? 0) + x * (c[2] ?? 0));
   const spin =
     body.id === 'earth'
-      ? earthSpin(ut)
-      : quadratic(pm, days) + angleSum(nutation?.pm, system, t, Math.sin);
+      ? earthSpin(insideData(ut)) + ((EARTH_TURN * (ut - insideData(ut))) % 360)
+      : quadratic(pm, inside) + ((lastingSpin(body) * (days - inside)) % 360) + angleSum(nutation?.pm, system, t, Math.sin);
   return {
     ra: (quadratic(ra, t) + angleSum(nutation?.ra, system, t, Math.sin)) * DEG,
     dec: (quadratic(dec, t) + angleSum(nutation?.dec, system, t, Math.cos)) * DEG,
