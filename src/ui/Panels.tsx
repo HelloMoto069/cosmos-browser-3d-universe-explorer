@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
+import type { Body } from '../engine/solarSystem';
 import { formatMB, formatStep } from './format';
 import { useUi, type PanelId } from './store';
 
 const TABS: { id: PanelId; label: string }[] = [
-  { id: 'sites', label: 'Test sites' },
+  { id: 'places', label: 'Places' },
   { id: 'controls', label: 'Controls' },
   { id: 'debug', label: 'Debug' },
 ];
@@ -29,12 +30,65 @@ export function Panels({ engine }: { engine: Engine }) {
       </nav>
       {panel && (
         <section id="panel" className="panel" aria-label={TABS.find((t) => t.id === panel)?.label}>
-          {panel === 'sites' && <Sites engine={engine} />}
+          {panel === 'places' && (engine.solar ? <Bodies engine={engine} bodies={engine.solar.bodies} /> : <Sites engine={engine} />)}
           {panel === 'controls' && <Controls engine={engine} />}
           {panel === 'debug' && <Debug />}
         </section>
       )}
     </aside>
+  );
+}
+
+function Bodies({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
+  const target = useUi((s) => s.hud?.targetId);
+  const orbits = useUi((s) => s.orbits);
+  const labels = useUi((s) => s.labels);
+  const setDisplay = useUi((s) => s.setDisplay);
+  const button = (b: Body) => (
+    <button
+      type="button"
+      aria-current={target === b.id}
+      onClick={() => engine.dispatch({ type: 'select', id: b.id })}
+      onDoubleClick={() => engine.dispatch({ type: 'goTo', id: b.id })}
+    >
+      {b.name}
+    </button>
+  );
+  return (
+    <>
+      <ul className="bodies">
+        {bodies
+          .filter((b) => b.kind !== 'moon')
+          .map((b) => {
+            const moons = bodies.filter((m) => m.parent === b && m.kind === 'moon');
+            return (
+              <li key={b.id}>
+                {button(b)}
+                {moons.length > 0 && (
+                  <ul>
+                    {moons.map((m) => (
+                      <li key={m.id}>{button(m)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+      </ul>
+      <div className="switches">
+        <label className="switch">
+          <input type="checkbox" checked={orbits} onChange={(e) => setDisplay({ orbits: e.target.checked })} />
+          <strong>Orbits</strong>
+        </label>
+        <label className="switch">
+          <input type="checkbox" checked={labels} onChange={(e) => setDisplay({ labels: e.target.checked })} />
+          <strong>Names</strong>
+        </label>
+      </div>
+      <p className="note">
+        Sizes, distances and positions are real. The background stars are procedural placeholders until Phase 3.
+      </p>
+    </>
   );
 }
 
@@ -44,12 +98,12 @@ function Sites({ engine }: { engine: Engine }) {
   return (
     <>
       <ul className="sites">
-        {engine.scene.sites.map((s) => (
+        {engine.test!.sites.map((s) => (
           <li key={s.id}>
             <button
               type="button"
               aria-current={target === s.id}
-              onClick={() => engine.dispatch({ type: 'jump', site: s.id })}
+              onClick={() => engine.dispatch({ type: 'goTo', id: s.id })}
             >
               <strong>{s.name}</strong>
               <span>{s.description}</span>
@@ -76,6 +130,8 @@ function Sites({ engine }: { engine: Engine }) {
 }
 
 const KEYS: [string, string][] = [
+  ['Click', 'Select'],
+  ['Double-click or G', 'Go there'],
   ['Drag', 'Look around'],
   ['W A S D', 'Forward, left, back, right'],
   ['R / F', 'Up / down'],
@@ -83,9 +139,14 @@ const KEYS: [string, string][] = [
   ['Scroll or − / =', 'Cruise speed'],
   ['Shift', '10× boost'],
   ['X', 'Full stop'],
+  ['Space', 'Pause time'],
+  [', / .', 'Slower / faster time'],
+  ['Backspace', 'Reverse time'],
   ['L', 'Lock mouse, Esc to release'],
 ];
 const TOUCH: [string, string][] = [
+  ['Tap', 'Select'],
+  ['Double-tap', 'Go there'],
   ['Stick', 'Move'],
   ['One finger', 'Look around'],
   ['Twist', 'Roll'],

@@ -11,13 +11,17 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests scripts",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "data": "node scripts/fetch-data.ts && node scripts/run.mjs scripts/fit-moons.ts",
+    "reference": "node scripts/fetch-reference.ts",
+    "textures": "node scripts/fetch-textures.ts"
   },
   "dependencies": {
     "@react-three/fiber": "9.8.2",
+    "astronomy-engine": "2.1.19",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
@@ -31,6 +35,7 @@
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.4.0",
     "oxlint": "1.100.0",
+    "sharp": "0.35.6",
     "typescript": "7.1.2",
     "vite": "8.4.6",
     "vitest": "5.1.2"

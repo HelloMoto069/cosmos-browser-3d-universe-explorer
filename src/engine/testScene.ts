@@ -1,11 +1,12 @@
 import { Frame } from './core/frames';
 import { fromUnitVectors, lookRotation, quat, type Quatd } from './core/quatd';
-import { AU, KM, MEGAPARSEC, PARSEC } from './core/units';
+import { AU, KM } from './core/units';
 import { normalize, vec3, type Vec3d } from './core/vec3d';
+import { createTopFrames } from './topFrames';
 
 /**
  * Phase 1 test content. Sizes and places are round numbers chosen for testing; nothing here
- * represents a real object. Phase 2 replaces it with sourced Solar System data.
+ * represents a real object. Open it with ?scene=test. It stays as a check on precision.
  */
 export interface TestObject {
   id: string;
@@ -38,31 +39,7 @@ export const GRID_COUNT = 21;
 export const GRID_SPACING = 4;
 
 export function createTestScene() {
-  const universe = new Frame({
-    id: 'universe',
-    name: 'Universe',
-    kind: 'universe',
-    metresPerUnit: MEGAPARSEC,
-  });
-  const galaxy = new Frame({
-    id: 'galaxy',
-    name: 'Test galaxy',
-    kind: 'galaxy',
-    metresPerUnit: PARSEC,
-    parent: universe,
-    enterRadius: 40_000,
-    exitRadius: 50_000,
-  });
-  const system = new Frame({
-    id: 'system',
-    name: 'Test system',
-    kind: 'system',
-    metresPerUnit: KM,
-    parent: galaxy,
-    position: vec3(8000, 0, 0),
-    enterRadius: 20_000 * AU_KM,
-    exitRadius: 30_000 * AU_KM,
-  });
+  const { universe, galaxy, system } = createTopFrames('Test system');
   const planet = new Frame({
     id: 'planet',
     name: 'Test sphere',

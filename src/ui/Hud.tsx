@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import type { Engine } from '../engine/Engine';
 import { MAX_LOG_SPEED } from '../engine/sim/flight';
 import { AU, KM, LIGHT_SPEED, LIGHT_YEAR } from '../engine/core/units';
-import { formatDate, formatDistance, formatSpeed, formatStep } from './format';
+import { formatDistance, formatSpeed, formatStep } from './format';
 import { useUi } from './store';
+import { TimeBar } from './TimeBar';
 
 const MARKS = [
   { label: '1 m/s', speed: 1 },
@@ -32,7 +33,8 @@ export function Hud({ engine }: { engine: Engine }) {
         <div>
           <dt>Target</dt>
           <dd>
-            {hud.targetName} <span className="tag">Test object</span>
+            {hud.targetName}
+            {engine.test && <span className="tag">Test object</span>}
           </dd>
         </div>
         <div>
@@ -47,11 +49,8 @@ export function Hud({ engine }: { engine: Engine }) {
             {speed} <small>{speedUnit}</small>
           </dd>
         </div>
-        <div className="date">
-          <dt>Date</dt>
-          <dd>{formatDate(hud.unixMs)}</dd>
-        </div>
       </dl>
+      <TimeBar engine={engine} />
       <div className="ruler">
         <SpeedSlider engine={engine} logSpeed={hud.logSpeed} label={`${cruise} ${cruiseUnit}`} />
         <div className="marks" aria-hidden="true">

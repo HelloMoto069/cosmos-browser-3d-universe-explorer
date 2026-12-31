@@ -3,14 +3,14 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**What approval starts:** **Phase 1 only** is built, in this repository.
+**Status:** Phases 1 and 2 are built. Phase 3 waits for your go-ahead.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
 |---|---|---|
 | Package versions | `postprocessing` 6.39.6 requires `three` < 0.188; latest three is 0.188.0 | Pin `three` and `@types/three` to 0.187.0 |
 | HYG catalog | v4.1 CSV (34 MB) is reachable on GitHub, CC BY-SA 4.0. Newer versions live on Codeberg, which is blocked here | Use v4.1. The derived binary is also CC BY-SA 4.0, stated separately from the code licence |
-| NASA/JPL, Solar System Scope | Blocked by this environment's network policy | At the start of Phase 2 you get a card to allow them. If declined, planets get labelled placeholder textures |
+| NASA/JPL, Solar System Scope | Allowed since Phase 2 through a separate "Cosmos" environment | Seven small moons have no openly licensed global map and use labelled placeholders |
 | GPU | None in this container | I can test correctness and take software-rendered screenshots. **I cannot verify 60/30 fps; you need to, on real devices** |
 
 ## Architecture
@@ -136,6 +136,6 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - `npm run dev` for hands-on testing, with a short checklist per phase.
 - Phase 1 checklist: open the 1 AU scene, move slowly beside the 1 m cubes, toggle naive mode to see the jitter, scroll from m/s to beyond light speed, then try touch controls on a phone.
 
-## First steps after approval
-1. Build Phase 1 in this repository and push it.
-2. Report how to test it, then stop.
+## Changes from the plan in Phase 2
+- Moon orbits are fitted to JPL Horizons. JPL's own table of mean elements gave starting angles up to 160° off for Saturn's moons.
+- The Moon and Earth's spin use Astronomy Engine at run time, not only in tests.

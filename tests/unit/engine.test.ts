@@ -7,13 +7,13 @@ import { AU, LIGHT_SPEED } from '../../src/engine/core/units';
 import { length, vec3 } from '../../src/engine/core/vec3d';
 import { Engine } from '../../src/engine/Engine';
 import { emptyIntent } from '../../src/engine/input/intent';
-import { SimClock } from '../../src/engine/sim/clock';
+import { MAX_UNIX_MS, MIN_UNIX_MS, SimClock } from '../../src/engine/sim/clock';
 import { Flight, MAX_LOG_SPEED, MAX_SPEED } from '../../src/engine/sim/flight';
 import { createTestScene } from '../../src/engine/testScene';
 import { generateTestSector } from '../../src/engine/testStars';
 import { AdaptiveResolution } from '../../src/render/AdaptiveResolution';
 import { ResourceTracker } from '../../src/render/ResourceTracker';
-import { formatDistance, formatSpeed } from '../../src/ui/format';
+import { formatDate, formatDistance, formatSpeed } from '../../src/ui/format';
 
 describe('seeded generation', () => {
   it('matches fixed reference values', () => {
@@ -81,22 +81,22 @@ describe('flight', () => {
 
 describe('engine', () => {
   it('runs commands on the next update and reports 1 AU', () => {
-    const engine = new Engine('test', 0);
-    engine.dispatch({ type: 'jump', site: 'light' });
+    const engine = new Engine('test', () => 0, 'test');
+    engine.dispatch({ type: 'goTo', id: 'light' });
     expect(engine.snapshot().targetId).toBe('au');
     engine.update(0.016);
     expect(engine.snapshot().targetId).toBe('light');
-    engine.dispatch({ type: 'jump', site: 'au' });
+    engine.dispatch({ type: 'goTo', id: 'au' });
     engine.update(0.016);
-    const light = engine.relative(vec3(), engine.scene.system, vec3());
+    const light = engine.relative(vec3(), engine.frames.system, vec3());
     expect(length(light) / AU).toBeCloseTo(1, 6);
     expect(engine.snapshot().step32).toBe(16_384);
   });
 
   it('starts every site in the frame it belongs to', () => {
-    const engine = new Engine('test', 0);
-    for (const s of engine.scene.sites) {
-      engine.dispatch({ type: 'jump', site: s.id });
+    const engine = new Engine('test', () => 0, 'test');
+    for (const s of engine.test!.sites) {
+      engine.dispatch({ type: 'goTo', id: s.id });
       engine.update(0);
       expect(engine.camera.frame).toBe(s.frame);
     }
@@ -104,11 +104,39 @@ describe('engine', () => {
 });
 
 describe('clock', () => {
+  const start = Date.UTC(2031, 4, 6);
+
   it('round-trips a date and advances', () => {
-    const start = Date.UTC(2031, 4, 6);
     const clock = new SimClock(start);
     clock.advance(86_400);
     expect(clock.unixMs - start).toBeCloseTo(86_400_000, 0);
+  });
+
+  it('pauses, reverses and changes rate', () => {
+    const clock = new SimClock(start);
+    clock.changeRate(5);
+    clock.advance(2);
+    expect(clock.unixMs - start).toBeCloseTo(2 * 864e5, 0);
+    clock.reversed = true;
+    clock.advance(3);
+    expect(clock.unixMs - start).toBeCloseTo(-864e5, 0);
+    clock.paused = true;
+    clock.advance(100);
+    expect(clock.unixMs - start).toBeCloseTo(-864e5, 0);
+  });
+
+  it('stops at both ends of the planet table', () => {
+    const clock = new SimClock(start);
+    clock.changeRate(99);
+    clock.advance(1e4);
+    expect([clock.unixMs, clock.paused]).toEqual([MAX_UNIX_MS, true]);
+    clock.reversed = true;
+    clock.paused = false;
+    clock.advance(1);
+    expect(clock.paused).toBe(false);
+    clock.advance(1e4);
+    expect([clock.unixMs, clock.paused]).toEqual([MIN_UNIX_MS, true]);
+    expect(formatDate(MIN_UNIX_MS).day).toBe('1 Jan 3000 BC');
   });
 });
 

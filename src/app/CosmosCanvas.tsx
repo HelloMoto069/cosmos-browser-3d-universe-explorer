@@ -28,8 +28,12 @@ function Loop({ engine }: { engine: Engine }) {
   useEffect(() => {
     const { fail, setMouseLocked } = useUi.getState();
     const canvas = gl.domElement;
-    renderer.current = new CosmosRenderer(gl, engine);
+    renderer.current = new CosmosRenderer(gl, engine, isTouch ? 'low' : 'high');
     engine.input.onLockChange = setMouseLocked;
+    engine.input.onTap = (x, y, double) => {
+      const id = renderer.current?.pick(x, y);
+      if (id) engine.dispatch({ type: double ? 'goTo' : 'select', id });
+    };
     engine.input.attach(canvas);
     gl.debug.onShaderError = (context, program) => {
       const log = context.getProgramInfoLog(program) ?? 'no details';
@@ -56,7 +60,7 @@ function Loop({ engine }: { engine: Engine }) {
     // Resizing clears the canvas, so it has to happen before drawing or the frame shows black.
     if (adaptive.sample(delta)) setDpr(BASE_DPR * adaptive.scale);
     engine.update(delta);
-    r.render(state.size.width, state.size.height);
+    r.render(state.size.width, state.size.height, useUi.getState(), delta);
 
     const h = hudClock.current;
     h.elapsed += delta;

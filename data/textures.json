@@ -1,0 +1,209 @@
+{
+ "sun": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_sun.jpg",
+  "credit": "sss",
+  "color": "#f28827"
+ },
+ "mercury": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_mercury.jpg",
+  "credit": "sss",
+  "color": "#848383"
+ },
+ "venus": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/4k_venus_atmosphere.jpg",
+  "credit": "sss",
+  "color": "#e4bd7f"
+ },
+ "earth": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_earth_daymap.jpg",
+  "credit": "sss",
+  "color": "#546581"
+ },
+ "earth_night": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_earth_nightmap.jpg",
+  "credit": "sss",
+  "color": "#080917"
+ },
+ "earth_clouds": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_earth_clouds.jpg",
+  "credit": "sss",
+  "color": "#474747"
+ },
+ "moon": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_moon.jpg",
+  "credit": "sss",
+  "color": "#969392"
+ },
+ "mars": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_mars.jpg",
+  "credit": "sss",
+  "color": "#b76247"
+ },
+ "jupiter": {
+  "widths": [
+   2048,
+   4096
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_jupiter.jpg",
+  "credit": "sss",
+  "color": "#a6a095"
+ },
+ "saturn": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_saturn.jpg",
+  "credit": "sss",
+  "color": "#cfc0a2"
+ },
+ "saturn_ring": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/8k_saturn_ring_alpha.png",
+  "credit": "sss",
+  "color": "#ffffff"
+ },
+ "uranus": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/2k_uranus.jpg",
+  "credit": "sss",
+  "color": "#9bcbd2"
+ },
+ "neptune": {
+  "widths": [
+   2048
+  ],
+  "url": "https://www.solarsystemscope.com/textures/download/2k_neptune.jpg",
+  "credit": "sss",
+  "color": "#364fa8"
+ },
+ "phobos": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif",
+  "credit": "usgs",
+  "color": "#8b8b8b"
+ },
+ "io": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
+  "credit": "usgs",
+  "color": "#9a8158"
+ },
+ "europa": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif",
+  "credit": "usgs",
+  "color": "#909090"
+ },
+ "ganymede": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif",
+  "credit": "usgs",
+  "color": "#767168"
+ },
+ "callisto": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif",
+  "credit": "usgs",
+  "color": "#393939"
+ },
+ "enceladus": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_mosaic_global_110m.tif",
+  "credit": "usgs",
+  "color": "#676767"
+ },
+ "tethys": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Tethys_Cassini_mosaic_global_293m.tif",
+  "credit": "usgs",
+  "color": "#787878"
+ },
+ "dione": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Dione_Cassini_Voyager_mosaic_global_154m.tif",
+  "credit": "usgs",
+  "color": "#7e7e7e"
+ },
+ "rhea": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Rhea_Cassini_Voyager_mosaic_global_417m.tif",
+  "credit": "usgs",
+  "color": "#6e6e6e"
+ },
+ "titan": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km.tif",
+  "credit": "usgs",
+  "color": "#808080"
+ },
+ "iapetus": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m.tif",
+  "credit": "usgs",
+  "color": "#7d7d7d"
+ },
+ "triton": {
+  "widths": [
+   2048
+  ],
+  "url": "https://planetarymaps.usgs.gov/mosaic/Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif",
+  "credit": "usgs",
+  "color": "#5e6152"
+ }
+}

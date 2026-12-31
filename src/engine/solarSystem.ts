@@ -1,0 +1,122 @@
+import { Frame, moveFrame } from './core/frames';
+import { quat, setQuat, type Quatd } from './core/quatd';
+import { KM } from './core/units';
+import { set, vec3, type Vec3d } from './core/vec3d';
+import { SOLAR_SYSTEM, type BodyData } from './sim/bodyData';
+import { orbitState, solveOrbit, type OrbitState } from './sim/ephemeris';
+import type { Ellipse } from './sim/kepler';
+import { bodyOrientation } from './sim/rotation';
+import { createTopFrames, type TopFrames } from './topFrames';
+
+export interface Body {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: 'star' | 'planet' | 'moon';
+  readonly parent: Body | null;
+  readonly data: BodyData;
+  /** The body is at `position` in this frame. Planets and moons sit at their own frame's origin. */
+  readonly frame: Frame;
+  readonly position: Vec3d;
+  /** Semi-axes in metres along mesh axes: +X prime meridian, +Y north pole. */
+  readonly radii: Vec3d;
+  readonly radius: number;
+  /** Radius that must fit on screen when arriving, so Saturn includes its rings. */
+  readonly viewRadius: number;
+  /** Mesh axes to frame axes. */
+  readonly orientation: Quatd;
+  /** Orbit in km, along the axes of `orbitFrame` and centred on its origin. Null for the Sun. */
+  readonly ellipse: Ellipse | null;
+  readonly orbitFrame: Frame | null;
+}
+
+/** JPL uses +Z for north, the scene uses +Y. */
+export const toScene = (out: Vec3d, v: Vec3d): Vec3d => set(out, v.x, v.z, -v.y);
+
+const metres = (km: number): number => km * KM;
+
+function kindOf(data: BodyData): Body['kind'] {
+  if (!data.parent) return 'star';
+  return data.parent === 'sun' ? 'planet' : 'moon';
+}
+
+const maxRadius = (data: BodyData): number => metres(Math.max(...data.radiiKm));
+const orbitRadius = (data: BodyData): number => metres(data.moonFit?.aKm ?? data.moon?.a ?? 0);
+
+/** A frame reaches past all of the body's moons, and a moon's frame stays clear of its planet. */
+function enterRadius(data: BodyData): number {
+  if (data.moon) return Math.min(20 * maxRadius(data), 0.3 * orbitRadius(data));
+  const moons = SOLAR_SYSTEM.bodies.filter((b) => b.parent === data.id);
+  return Math.max(30 * maxRadius(data), ...moons.map((m) => 1.6 * orbitRadius(m)));
+}
+
+export class SolarSystem {
+  readonly frames: TopFrames = createTopFrames('Solar System');
+  readonly bodies: Body[] = [];
+  readonly sun: Body;
+  private readonly states = new Map<string, OrbitState>();
+  private readonly scratch = vec3();
+
+  constructor() {
+    for (const data of SOLAR_SYSTEM.bodies) {
+      const parent = data.parent ? this.body(data.parent) : null;
+      const [a, b, c] = data.radiiKm as [number, number, number];
+      const radius = maxRadius(data);
+      let frame = this.frames.system;
+      if (parent) {
+        const enter = enterRadius(data);
+        frame = new Frame({
+          id: data.id,
+          name: data.name,
+          kind: 'planet',
+          metresPerUnit: 1,
+          parent: parent.frame,
+          enterRadius: enter,
+          exitRadius: enter * 1.3,
+        });
+      }
+      this.states.set(data.id, orbitState());
+      this.bodies.push({
+        id: data.id,
+        name: data.name,
+        kind: kindOf(data),
+        parent,
+        data,
+        frame,
+        position: vec3(),
+        radii: vec3(metres(a), metres(c), metres(b)),
+        radius,
+        viewRadius: data.id === 'saturn' ? metres(SOLAR_SYSTEM.rings.outerKm) : radius,
+        orientation: quat(),
+        ellipse: parent ? { a: 0, e: 0, p: vec3(), q: vec3(), anomaly: 0 } : null,
+        orbitFrame: parent?.frame ?? null,
+      });
+    }
+    this.sun = this.body('sun');
+  }
+
+  body(id: string): Body {
+    const found = this.bodies.find((b) => b.id === id);
+    if (!found) throw new Error(`Unknown body: ${id}`);
+    return found;
+  }
+
+  /** Places every body. `dynamical` and `universal` are days since J2000 on those time scales. */
+  update(dynamical: number, universal: number): void {
+    for (const body of this.bodies) {
+      const q = bodyOrientation(body.orientation, body.data, dynamical, universal);
+      // The same change of axes as toScene, applied to a rotation.
+      setQuat(q, q.x, q.z, -q.y, q.w);
+      if (!body.ellipse || !body.orbitFrame) continue;
+      const state = solveOrbit(this.states.get(body.id)!, body.data, dynamical);
+      const { a, e, p, q: minor, anomaly } = state.ellipse;
+      toScene(body.ellipse.p, p);
+      toScene(body.ellipse.q, minor);
+      body.ellipse.a = a;
+      body.ellipse.e = e;
+      body.ellipse.anomaly = anomaly;
+      const perUnit = KM / body.orbitFrame.metresPerUnit;
+      const at = toScene(this.scratch, state.position);
+      moveFrame(body.frame, set(at, at.x * perUnit, at.y * perUnit, at.z * perUnit));
+    }
+  }
+}

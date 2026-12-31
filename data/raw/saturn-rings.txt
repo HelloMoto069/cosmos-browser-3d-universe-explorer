@@ -1,0 +1,12 @@
+         BODY699_RING1_NAME     = 'A Ring'
+         BODY699_RING1          = (122170.0 136780.0 0.1 0.1 0.5)
+         BODY699_RING1_1_NAME   = 'Encke Gap'
+         BODY699_RING1_1        = (133405.0 133730.0 0.0 0.0 0.0)
+         BODY699_RING2_NAME     = 'Cassini Division'
+         BODY699_RING2          = (117580.0 122170.0 0.0 0.0 0.0)
+         BODY699_RING3_NAME     = 'B Ring'
+         BODY699_RING3          = (92000.0 117580.0 0.1 0.1 1.5)
+         BODY699_RING4_NAME     = 'C Ring'
+         BODY699_RING4          = (74510.0 92000.0 0.1 0.1 0.1)
+         BODY699_RING5_NAME     = 'D Ring'
+         BODY699_RING5          = (66970.0 74510.0 0.1 0.1 0.00001)

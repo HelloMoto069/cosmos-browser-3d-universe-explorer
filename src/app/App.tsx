@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Engine } from '../engine/Engine';
 import { Hud } from '../ui/Hud';
+import { InfoCard } from '../ui/InfoCard';
 import { Panels } from '../ui/Panels';
 import { useUi } from '../ui/store';
 import { TouchStick } from '../ui/TouchStick';
@@ -8,6 +9,7 @@ import { CosmosCanvas } from './CosmosCanvas';
 import { ErrorScreen, LoadingScreen } from './Screens';
 
 const UNIVERSE_SEED = 'cosmos-1';
+const WORLD = new URLSearchParams(window.location.search).get('scene') === 'test' ? 'test' : 'solar';
 
 function hasWebGL2(): boolean {
   const context = document.createElement('canvas').getContext('webgl2');
@@ -17,7 +19,7 @@ function hasWebGL2(): boolean {
 
 export function App() {
   const [supported] = useState(hasWebGL2);
-  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now()));
+  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD));
   const ready = useUi((s) => s.hud !== null);
   const fatal = useUi((s) => s.fatal);
 
@@ -37,6 +39,7 @@ export function App() {
         </svg>
         <h1>Cosmos</h1>
       </header>
+      <InfoCard engine={engine} />
       <Panels engine={engine} />
       <TouchStick engine={engine} />
       <Hud engine={engine} />

@@ -1,17 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-
-/** Fails the test on any console error, which includes shader compile errors. */
-function watchErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
-
-const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/${name}.png` });
-const text = (page: Page, id: string) => page.getByTestId(id).innerText();
+import { shot, text, watchErrors } from './helpers';
 
 /** Share of canvas pixels brighter than the background, read from a screenshot. */
 async function litShare(page: Page): Promise<number> {
@@ -36,7 +24,7 @@ async function litShare(page: Page): Promise<number> {
 
 async function open(page: Page): Promise<string[]> {
   const errors = watchErrors(page);
-  await page.goto('/');
+  await page.goto('/?scene=test');
   await expect(page.getByTestId('distance')).toContainText('m');
   await page.waitForTimeout(500);
   return errors;
@@ -63,7 +51,8 @@ test('shows the 1 AU site, and visibly fails without the floating origin', async
   await shot(page, 'desktop-au');
   const good = await litShare(page);
   expect(good).toBeGreaterThan(0.03);
-  await page.getByLabel(/Floating origin/).uncheck();
+  // A click, not uncheck(): the box follows the engine, a moment later.
+  await page.getByLabel(/Floating origin/).click();
   await expect(page.getByText(/32-bit positions can only move in 16\.4 km steps/)).toBeVisible();
   await page.waitForTimeout(400);
   await shot(page, 'desktop-naive');

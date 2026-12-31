@@ -1,3 +1,4 @@
+import type { Command } from '../Engine';
 import { emptyIntent, type Intent } from './intent';
 
 const LOOK_PER_PIXEL = 0.0024;
@@ -6,6 +7,20 @@ const SPEED_PER_KEY = 0.1;
 /** log10(speed) change when a pinch doubles in width. */
 const SPEED_PER_PINCH_DOUBLING = 1.5;
 
+/** Movement and time that still count as a tap rather than a drag. */
+const TAP_PIXELS = 6;
+const TAP_MS = 400;
+const DOUBLE_TAP_MS = 350;
+
+const KEY_COMMANDS: Record<string, Command> = {
+  KeyX: { type: 'stop' },
+  KeyG: { type: 'goTo' },
+  Space: { type: 'togglePause' },
+  Comma: { type: 'changeRate', steps: -1 },
+  Period: { type: 'changeRate', steps: 1 },
+  Backspace: { type: 'reverse' },
+};
+
 interface PointerPosition {
   x: number;
   y: number;
@@ -13,7 +28,9 @@ interface PointerPosition {
 
 /** Turns keyboard, mouse and touch events into one Intent. Plain DOM, no React. */
 export class InputController {
-  onStop: () => void = () => {};
+  onCommand: (command: Command) => void = () => {};
+  /** A click or tap that did not drag, in CSS pixels from the element's corner. */
+  onTap: (x: number, y: number, double: boolean) => void = () => {};
   onLockChange: (locked: boolean) => void = () => {};
 
   private element: HTMLElement | null = null;
@@ -22,6 +39,8 @@ export class InputController {
   private readonly pointers = new Map<number, PointerPosition>();
   private readonly intent = emptyIntent();
   private readonly pending = { lookX: 0, lookY: 0, rollDelta: 0, speedDelta: 0 };
+  private press: { id: number; x: number; y: number; time: number } | null = null;
+  private lastTap = { x: 0, y: 0, time: -Infinity };
   private stickX = 0;
   private stickY = 0;
 
@@ -35,7 +54,8 @@ export class InputController {
     window.addEventListener('blur', () => this.releaseAll(), { signal });
     element.addEventListener('pointerdown', this.onPointerDown, { signal });
     element.addEventListener('pointermove', this.onPointerMove, { signal });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    element.addEventListener('pointerup', this.onPointerUp, { signal });
+    for (const type of ['pointercancel', 'lostpointercapture'] as const) {
       element.addEventListener(type, (e) => this.pointers.delete(e.pointerId), { signal });
     }
     element.addEventListener('wheel', this.onWheel, { signal, passive: false });
@@ -98,18 +118,41 @@ export class InputController {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+    if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
     if (e.code === 'Minus') this.pending.speedDelta -= SPEED_PER_KEY;
     else if (e.code === 'Equal') this.pending.speedDelta += SPEED_PER_KEY;
-    else if (e.code === 'KeyX') this.onStop();
     else if (e.code === 'KeyL' && !e.repeat) this.toggleLock();
-    else this.keys.add(e.code);
+    else if (KEY_COMMANDS[e.code]) {
+      // Space belongs to a focused button or checkbox.
+      const { target } = e;
+      if (e.code === 'Space' && (target instanceof HTMLButtonElement || target instanceof HTMLInputElement)) return;
+      e.preventDefault();
+      if (!e.repeat || KEY_COMMANDS[e.code]!.type === 'changeRate') this.onCommand(KEY_COMMANDS[e.code]!);
+    } else this.keys.add(e.code);
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.locked) return;
     this.element?.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A second finger turns the gesture into a pinch or twist.
+    this.press =
+      this.pointers.size === 1 && e.button === 0
+        ? { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp }
+        : null;
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    this.pointers.delete(e.pointerId);
+    const press = this.press;
+    this.press = null;
+    if (!press || press.id !== e.pointerId || !this.element) return;
+    const near = (p: PointerPosition, limit: number) => Math.hypot(e.clientX - p.x, e.clientY - p.y) < limit;
+    if (!near(press, TAP_PIXELS) || e.timeStamp - press.time > TAP_MS) return;
+    const double = e.timeStamp - this.lastTap.time < DOUBLE_TAP_MS && near(this.lastTap, 30);
+    this.lastTap = { x: e.clientX, y: e.clientY, time: double ? -Infinity : e.timeStamp };
+    const box = this.element.getBoundingClientRect();
+    this.onTap(e.clientX - box.left, e.clientY - box.top, double);
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
@@ -120,6 +163,8 @@ export class InputController {
     const previous = this.pointers.get(e.pointerId);
     if (!previous) return;
     const now = { x: e.clientX, y: e.clientY };
+    if (this.press && Math.hypot(now.x - this.press.x, now.y - this.press.y) < TAP_PIXELS) return;
+    this.press = null;
     if (this.pointers.size === 1) {
       this.look(now.x - previous.x, now.y - previous.y);
     } else if (this.pointers.size === 2) {

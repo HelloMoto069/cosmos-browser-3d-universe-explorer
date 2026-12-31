@@ -19,7 +19,7 @@ export class TestStarsView {
   private readonly galaxy: Frame;
 
   constructor(scene: Scene, engine: Engine, resources: ResourceTracker) {
-    this.galaxy = engine.scene.galaxy;
+    this.galaxy = engine.frames.galaxy;
     this.material = resources.add(
       new ShaderMaterial({
         vertexShader: starVertex,
@@ -31,7 +31,7 @@ export class TestStarsView {
         transparent: true,
       }),
     );
-    this.sectors = testSectorsAround(engine.seed, engine.scene.system.position).map((data) => {
+    this.sectors = testSectorsAround(engine.seed, engine.frames.system.position).map((data) => {
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(data.positions, 3));
       geometry.setAttribute('luminosity', new BufferAttribute(data.luminosity, 1));

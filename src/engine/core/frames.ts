@@ -11,6 +11,8 @@ import {
 } from './quatd';
 import { addScaled, copy, length, scale, set, sub, vec3, type Vec3d } from './vec3d';
 
+const probe = vec3();
+
 export type FrameKind = 'universe' | 'galaxy' | 'system' | 'planet';
 
 export interface FrameOptions {
@@ -42,6 +44,8 @@ export class Frame {
   readonly orientation: Quatd;
   readonly enterRadius: number;
   readonly exitRadius: number;
+  /** How far the origin moved in the last update, in the parent's units. */
+  lastMove = 0;
 
   constructor(o: FrameOptions) {
     this.id = o.id;
@@ -61,6 +65,13 @@ export class Frame {
       this.parent.children.push(this);
     }
   }
+}
+
+/** Moves a frame's origin and remembers how far it went. */
+export function moveFrame(frame: Frame, position: Vec3d): void {
+  sub(probe, position, frame.position);
+  frame.lastMove = length(probe);
+  copy(frame.position, position);
 }
 
 /** Converts a point from `frame` to its parent's units and axes. */
@@ -146,19 +157,21 @@ function descend(t: Traveller, child: Frame): void {
   t.frame = child;
 }
 
-const probe = vec3();
-
 /**
  * Moves the traveller to the deepest frame that contains it. World position, heading and
  * velocity are preserved. Different enter and exit radii stop flicker at a boundary.
- * Returns true if the frame changed.
+ * Inside a frame the traveller rides along with it, so velocity is relative to the frame.
+ * `mayEnter` can refuse a frame. Returns true if the frame changed.
  */
-export function resolveFrame(t: Traveller): boolean {
+export function resolveFrame(
+  t: Traveller,
+  mayEnter: (frame: Frame) => boolean = () => true,
+): boolean {
   const start = t.frame;
   while (t.frame.parent && length(t.position) > t.frame.exitRadius) ascend(t);
   for (;;) {
     const child = t.frame.children.find(
-      (c) => length(pointFromParent(probe, c, t.position)) < c.enterRadius,
+      (c) => length(pointFromParent(probe, c, t.position)) < c.enterRadius && mayEnter(c),
     );
     if (!child) break;
     descend(t, child);
