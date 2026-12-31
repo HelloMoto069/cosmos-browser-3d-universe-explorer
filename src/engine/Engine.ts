@@ -7,6 +7,7 @@ import {
   type FrameKind,
   type Traveller,
 } from './core/frames';
+import { DeepSpace, galaxyKey, isWithin, type Galaxy } from './deepSpace';
 import { hashString } from './core/hash';
 import { PARSEC } from './core/units';
 import { lookRotation, multiply, normalizeQuat, quat, rotate } from './core/quatd';
@@ -17,9 +18,11 @@ import { ACCURATE_FROM, ACCURATE_TO } from './sim/ephemeris';
 import { RATES, SimClock } from './sim/clock';
 import { Flight } from './sim/flight';
 import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
+import { movePlanets, parsePlanetId, type Planet } from './planets';
 import { SolarSystem, type Body } from './solarSystem';
 import type { StarCatalog } from './stars/catalog';
 import { StarSystems, starIndex, type Star } from './stars/starSystems';
+import { inlineGenerate, type Generate } from './streaming/generator';
 import { createTestScene, type TestSceneData } from './testScene';
 import type { TopFrames } from './topFrames';
 
@@ -40,7 +43,7 @@ export type Command =
   | { type: 'setDate'; unixMs: number }
   | { type: 'realTime' };
 
-/** What the camera is aimed at: a body, a star or a test site. */
+/** What the camera is aimed at: a body, star, planet, galaxy or test site. */
 interface Target {
   id: string;
   name: string;
@@ -80,8 +83,10 @@ const PASSING_CLEARANCE = 1.15;
 /** A body that moves further than this share of its frame per update cannot capture the camera. */
 const CAPTURE_SHARE = 0.05;
 
-/** Arrival distance from a star, in radii. */
+/** Arrival distance from a star or planet, in radii. */
 const STAR_FIT = 3.3;
+/** The same for a galaxy, whose outer parts are faint. */
+const GALAXY_FIT = 1.9;
 /** A star's system loads when the camera is this close, in parsecs. */
 const LOAD_WITHIN = 0.5;
 /** Updates between checks for a star close by. */
@@ -105,6 +110,11 @@ export class Engine {
   /** Null until the star file has loaded. */
   catalog: StarCatalog | null = null;
   starSystems: StarSystems | null = null;
+  /** Generated stars, planets and galaxies. Null in the test scene. */
+  readonly deep: DeepSpace | null;
+  readonly generate: Generate;
+  /** Faintest magnitude shown, set by the renderer. Decides how many stars are made. */
+  faintest = 6.5;
   naive = false;
   /** Width over height, set by the renderer so arrivals fit narrow screens. */
   aspect = 16 / 9;
@@ -117,14 +127,17 @@ export class Engine {
   private readonly scratch = vec3();
   private readonly realNow: () => number;
 
-  constructor(seedText: string, now: () => number, world: WorldName = 'solar') {
+  /** `generate` runs heavy work, in the app on background threads. */
+  constructor(seedText: string, now: () => number, world: WorldName = 'solar', generate: Generate = inlineGenerate()) {
     this.seed = hashString(seedText);
+    this.generate = generate;
     this.realNow = now;
     this.clock = new SimClock(now());
     this.world = world;
     this.solar = world === 'solar' ? new SolarSystem() : null;
     this.test = world === 'test' ? createTestScene() : null;
     this.frames = this.solar?.frames ?? this.test!;
+    this.deep = this.solar ? new DeepSpace(this.seed, this.frames.universe, this.frames.galaxy, generate) : null;
     this.solar?.update(this.clock.dynamicalDays, this.clock.daysSinceJ2000);
     this.target = this.findTarget(this.solar ? 'earth' : 'au');
     this.camera = {
@@ -141,7 +154,7 @@ export class Engine {
   /** Adds the real stars. Everything else works without them. */
   addStars(catalog: StarCatalog): void {
     this.catalog = catalog;
-    this.starSystems = new StarSystems(catalog, this.frames.galaxy, this.frames.system.position);
+    this.starSystems = new StarSystems(catalog, this.frames.galaxy, this.frames.system.position, this.seed);
   }
 
   /** The UI talks to the engine only through here. Commands run at the start of the next update. */
@@ -156,7 +169,11 @@ export class Engine {
     this.clock.advance(realSeconds);
     this.solar?.update(this.clock.dynamicalDays, this.clock.daysSinceJ2000);
 
-    if (this.updates++ % STAR_CHECK === 0) this.loadStarsNearby();
+    this.moveMadeUpPlanets();
+    if (this.updates++ % STAR_CHECK === 0) {
+      this.loadStarsNearby();
+      this.deep?.update(this.camera, this.target.frame, this.faintest);
+    }
 
     const dt = Math.min(MAX_STEP, realSeconds);
     const intent = this.input.consume();
@@ -265,16 +282,26 @@ export class Engine {
     const { starSystems, catalog, camera, frames, target } = this;
     if (!starSystems || !catalog) return;
     let near: Frame | null = null;
-    // Inside the Solar System no other star can be close.
-    if (camera.frame.kind !== 'planet' && camera.frame !== frames.system) {
+    // Inside a star system no other star is close.
+    if (camera.frame === frames.galaxy) {
       const p = cameraRelative(this.scratch, camera.frame, camera.position, frames.system, vec3());
       const closest = catalog.nearest(scale(p, p, 1 / PARSEC));
       if (closest.index !== 0 && closest.distance < LOAD_WITHIN) near = starSystems.star(closest.index).frame;
     }
-    starSystems.prune((s) => s.frame === near || s.frame === camera.frame || s.frame === target.frame);
+    starSystems.prune((s) => s.frame === near || isWithin(camera.frame, s.frame) || isWithin(target.frame, s.frame));
   }
 
   private findTarget(id: string): Target {
+    const planet = this.planet(id);
+    if (planet) {
+      return { id, name: planet.name, frame: planet.frame, focus: planet.position, radius: planet.radius, reachable: true };
+    }
+    const galaxy = galaxyKey(id) === null ? null : this.deep?.galaxy(id);
+    if (galaxy) return { id, name: galaxy.name, frame: galaxy.frame, focus: vec3(), radius: 0, reachable: true };
+    const madeUp = this.deep?.star(id);
+    if (madeUp) {
+      return { id, name: madeUp.name, frame: madeUp.frame, focus: madeUp.position, radius: madeUp.radius, reachable: true };
+    }
     const star = starIndex(id);
     if (star !== null && star !== 0) return this.starTarget(star);
     if (this.solar) {
@@ -284,6 +311,19 @@ export class Engine {
     const s = this.test!.sites.find((x) => x.id === id);
     if (!s) throw new Error(`Unknown site: ${id}`);
     return { id, name: s.name, frame: s.frame, focus: s.focus, radius: 0, reachable: true };
+  }
+
+  /** A star with a loaded or loadable system, real or made up. Null for anything else. */
+  star(id: string): Star | null {
+    const index = starIndex(id);
+    if (index === null) return this.deep?.star(id) ?? null;
+    if (index === 0 || !this.catalog?.hasDistance(index)) return null;
+    return this.starSystems?.star(index) ?? null;
+  }
+
+  planet(id: string): Planet | null {
+    const parts = parsePlanetId(id);
+    return (parts && this.star(parts.star)?.planets[parts.n - 1]) ?? null;
   }
 
   private starTarget(index: number): Target {
@@ -319,6 +359,7 @@ export class Engine {
     }
     this.turn = null;
     this.target = this.findTarget(id);
+    this.moveMadeUpPlanets();
     const { camera, target } = this;
     if (!target.reachable) return;
     // Fly in the target's own frame from the start, so its motion does not matter.
@@ -328,11 +369,32 @@ export class Engine {
     addScaled(camera.position, target.focus, offset, 1 / target.frame.metresPerUnit);
     camera.frame = target.frame;
     const from = normalize(vec3(), offset);
-    const { direction, distance } =
-      starIndex(id) === null
-        ? this.arrival(this.solar.body(id), from)
-        : { direction: arrivalDirection(vec3(), from, null), distance: this.fit(target.radius, STAR_FIT) };
+    const { direction, distance } = this.arrivalAt(id, from);
     this.journey = new GoTo(camera, target.focus, direction, distance / target.frame.metresPerUnit);
+  }
+
+  /** Direction from the target, and distance in metres, at which a journey ends. */
+  private arrivalAt(id: string, from: Vec3d): { direction: Vec3d; distance: number } {
+    const planet = this.planet(id);
+    if (planet) {
+      const toStar = cameraRelative(vec3(), planet.star.frame, planet.star.position, planet.frame, planet.position);
+      const direction = arrivalDirection(vec3(), from, normalize(toStar, toStar));
+      return { direction, distance: this.fit(planet.radius, STAR_FIT) };
+    }
+    const galaxy = galaxyKey(id) === null ? null : this.deep!.galaxy(id);
+    if (galaxy) return this.galaxyArrival(galaxy, from);
+    if (starIndex(id) === 0 || this.star(id) === null) return this.arrival(this.solar!.body(id), from);
+    return { direction: arrivalDirection(vec3(), from, null), distance: this.fit(this.target.radius, STAR_FIT) };
+  }
+
+  /** Well above the disc, on the side the camera comes from, so the arms show. */
+  private galaxyArrival(galaxy: Galaxy, from: Vec3d): { direction: Vec3d; distance: number } {
+    const { spec } = galaxy.model;
+    const pole = galaxy.model.toScene(vec3(), vec3(0, 0, 1));
+    const height = dot(from, pole);
+    const flat = normalize(vec3(), addScaled(vec3(), from, pole, -height));
+    const direction = addScaled(vec3(), scale(flat, flat, 0.68), pole, height < 0 ? -0.73 : 0.73);
+    return { direction: normalize(direction, direction), distance: this.fit(spec.radius * PARSEC, GALAXY_FIT) };
   }
 
   /** Direction and distance in metres at which a body is shown on arrival. */
@@ -375,9 +437,22 @@ export class Engine {
     frame === this.target.frame ||
     frame.lastMove * frame.parent!.metresPerUnit < CAPTURE_SHARE * frame.enterRadius * frame.metresPerUnit;
 
-  private *obstacles(): Generator<Body | Star> {
-    yield* this.solar!.bodies;
+  /** Stars of all loaded systems other than ours, real ones first. */
+  *stars(): Generator<Star> {
     for (const system of this.starSystems?.loaded.values() ?? []) yield* system.stars;
+    for (const system of this.deep?.systems.values() ?? []) yield* system.stars;
+  }
+
+  private moveMadeUpPlanets(): void {
+    for (const star of this.stars()) movePlanets(star, this.clock.daysSinceJ2000);
+  }
+
+  private *obstacles(): Generator<Body | Star | Planet> {
+    yield* this.solar!.bodies;
+    for (const star of this.stars()) {
+      yield star;
+      yield* star.planets;
+    }
   }
 
   /** Slides the camera around any body it would otherwise fly into. */

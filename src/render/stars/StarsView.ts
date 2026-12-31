@@ -56,7 +56,7 @@ export class StarsView {
     this.nearAt.set(0, this.sun);
     for (const s of stars) {
       const r = engine.relative(vec3(), s.frame, s.position);
-      this.nearAt.set(s.index, scale(r, r, 1 / PARSEC));
+      this.nearAt.set(s.index!, scale(r, r, 1 / PARSEC));
     }
     const near = Array.from(this.nearAt, ([index, at]) => ({ index, at }));
     this.field.update(this.sun, near, this.fade, limit, pixelRatio);
@@ -79,7 +79,7 @@ export class StarsView {
   }
 
   /** The star at a screen point, preferring bright ones. */
-  pick(engine: Engine, view: FrameView, x: number, y: number, limit: number): string | null {
+  pick(engine: Engine, view: FrameView, x: number, y: number, limit: number): { id: string; score: number } | null {
     const ray = vec3((x - view.width / 2) / view.focal, (view.height / 2 - y) / view.focal, -1);
     normalize(ray, rotate(ray, engine.camera.orientation, ray));
     // Skips nearly every star with one dot product.
@@ -98,7 +98,7 @@ export class StarsView {
         found = i;
       }
     }
-    return found === null ? null : starId(found);
+    return found === null ? null : { id: starId(found), score: best };
   }
 
   /** Parsecs from the camera. The result is reused by the next call. */

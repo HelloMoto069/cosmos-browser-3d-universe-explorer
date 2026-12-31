@@ -5,6 +5,7 @@ import { InfoCard } from '../ui/InfoCard';
 import { Panels } from '../ui/Panels';
 import { useUi } from '../ui/store';
 import { TouchStick } from '../ui/TouchStick';
+import { workerGenerate } from './background';
 import { CosmosCanvas } from './CosmosCanvas';
 import { loadStars } from './loadStars';
 import { ErrorScreen, LoadingScreen } from './Screens';
@@ -20,7 +21,7 @@ function hasWebGL2(): boolean {
 
 export function App() {
   const [supported] = useState(hasWebGL2);
-  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD));
+  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD, workerGenerate()));
   const ready = useUi((s) => s.hud !== null);
   const fatal = useUi((s) => s.fatal);
 

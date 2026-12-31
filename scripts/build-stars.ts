@@ -178,16 +178,16 @@ mkdirSync('public/data', { recursive: true });
 writeFileSync('public/data/stars.bin', Buffer.from(buffer));
 writeFileSync('public/data/star-names.json', JSON.stringify(text));
 
-/** Spectral type, temperature (K), radius (Suns), absolute magnitude and B-V of typical dwarfs. */
+/** Spectral type, temperature (K), radius (Suns), absolute magnitude, B-V and mass (Suns) of typical dwarfs. */
 const dwarfs = (await load('dwarfs.txt'))
   .split('\n')
   .filter((l) => /^[OBAFGKM]\d/.test(l))
   .map((l) => l.trim().split(/\s+/))
-  .map((c) => [c[0]!.replace(/V$/, ''), Number(c[1]), Number(c[6]), Number(c[7]), Number(c[8])] as const)
+  .map((c) => [c[0]!.replace(/V$/, ''), Number(c[1]), Number(c[6]), Number(c[7]), Number(c[8]), Number(c[30])] as const)
   .filter((r) => r.slice(1).every((v) => Number.isFinite(v)));
 writeFileSync(
   'data/dwarf-stars.json',
-  `${JSON.stringify({ source: SOURCES['dwarfs.txt'], columns: ['type', 'temperature', 'radius', 'absoluteMagnitude', 'colorIndex'], rows: dwarfs }).replaceAll('],', '],\n')}\n`,
+  `${JSON.stringify({ source: SOURCES['dwarfs.txt'], columns: ['type', 'temperature', 'radius', 'absoluteMagnitude', 'colorIndex', 'mass'], rows: dwarfs }).replaceAll('],', '],\n')}\n`,
 );
 
 console.log(

@@ -1,11 +1,11 @@
 import { Frame } from './core/frames';
 import { AU, KM, MEGAPARSEC, PARSEC } from './core/units';
-import { vec3 } from './core/vec3d';
+import type { Vec3d } from './core/vec3d';
 
 const AU_KM = AU / KM;
 
-/** The universe, one galaxy and one star system. Phases 3 and 4 give the outer two real content. */
-export function createTopFrames(systemName: string) {
+/** The universe, our galaxy and one star system. `position` is in parsecs from the galaxy's centre. */
+export function createTopFrames(systemName: string, position: Vec3d) {
   const universe = new Frame({
     id: 'universe',
     name: 'Universe',
@@ -14,7 +14,7 @@ export function createTopFrames(systemName: string) {
   });
   const galaxy = new Frame({
     id: 'galaxy',
-    name: 'Galaxy',
+    name: 'Milky Way',
     kind: 'galaxy',
     metresPerUnit: PARSEC,
     parent: universe,
@@ -27,8 +27,7 @@ export function createTopFrames(systemName: string) {
     kind: 'system',
     metresPerUnit: KM,
     parent: galaxy,
-    // Placeholder place in the galaxy until Phase 4.
-    position: vec3(8000, 0, 0),
+    position,
     enterRadius: 20_000 * AU_KM,
     exitRadius: 30_000 * AU_KM,
   });

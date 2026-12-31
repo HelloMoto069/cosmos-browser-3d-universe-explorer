@@ -1,10 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, Points, ShaderMaterial, type Scene } from 'three';
-import type { Body } from '../engine/solarSystem';
-import { bodyColor } from './BodiesView';
 import { geometryBytes } from './geometryBytes';
 import type { ResourceTracker } from './ResourceTracker';
 import { dotFragment, dotVertex } from './shaders/body.glsl';
-import { smoothstep, type FrameView } from './view';
+import { smoothstep, type FrameView, type ViewBody } from './view';
 
 /** Marks bodies too small to see. The size is for finding them, not their true brightness. */
 export class BodyDots {
@@ -13,11 +11,11 @@ export class BodyDots {
   private readonly tone: BufferAttribute;
   private readonly material: ShaderMaterial;
 
-  constructor(scene: Scene, bodies: Body[], resources: ResourceTracker) {
+  constructor(scene: Scene, bodies: readonly ViewBody[], resources: ResourceTracker, colorOf: (id: string) => string) {
     this.at = new BufferAttribute(new Float32Array(bodies.length * 3), 3);
     this.tone = new BufferAttribute(new Float32Array(bodies.length * 4), 4);
     bodies.forEach((b, i) => {
-      const c = new Color(bodyColor(b.id)).lerp(new Color('#ffffff'), 0.35);
+      const c = new Color(colorOf(b.id)).lerp(new Color('#ffffff'), 0.35);
       this.tone.setXYZW(i, c.r, c.g, c.b, 0);
     });
     this.geometry.setAttribute('position', this.at);

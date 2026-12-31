@@ -2,7 +2,7 @@
 
 A browser-based 3D universe explorer. The architecture and roadmap are in [PLAN.md](PLAN.md); sources and licences are in [CREDITS.md](CREDITS.md).
 
-**Status:** Phase 3 (Stars). The Solar System is real, and so are the 109,400 stars around it, which you can fly to. The Phase 1 precision test is at `?scene=test`.
+**Status:** Phase 4 (Procedural galaxy). The Solar System is real, and so are the 109,400 stars around it. Beyond them, the Milky Way is filled with generated stars and planets, and generated galaxies surround it. Anything generated is labelled "Procedural". The Phase 1 precision test is at `?scene=test`.
 
 ## Run it
 Needs Node 22.12 or newer.
@@ -27,6 +27,7 @@ Not needed to run the app. The results are already in the repository.
 npm run data       # measurements from JPL and NAIF, then moon orbits fitted to Horizons
 npm run textures   # surface maps
 npm run stars      # star catalogue and constellation lines
+npm run population # mix of star types, from the star catalogue
 npm run reference  # positions the unit tests compare with
 ```
 
@@ -34,7 +35,12 @@ npm run reference  # positions the unit tests compare with
 - **Planets:** within a few arcminutes of JPL Horizons, and up to about 10 for Saturn, between 1800 and 2050. Dates outside that are marked "Lower accuracy".
 - **Moons:** within about 0.25° of Horizons between 1800 and 2050, except Mimas (about 1°), Miranda and Enceladus (about 0.5°).
 - **Stars:** direction, distance, magnitude and colour are from the HYG catalogue. Temperature and radius are estimates: usually within 20% for the ones checked, but Betelgeuse comes out at half its published size. Stars stay where they were in 2000.
-- **Not shown yet:** planets of other stars, shadows of moons on planets, and atmospheres.
+- **Generated stars:** types occur as often as HYG counts them near the Sun. None is within 25 parsecs of the Sun or brighter than magnitude 8 from here, so the naked-eye sky stays real.
+- **Milky Way:** its size, discs and nearer arms follow published measurements. The bar's length and the far side are guesses. The glow is brightened, and dust does not dim single stars.
+- **Generated planets:** none is a known planet, including those around real stars. Surfaces are simple patterns until Phase 5.
+- **Other galaxies:** all generated. Real neighbours such as Andromeda are not included, and the space within 5 Mpc is left empty.
+- **Crowded places:** near a galaxy's centre the faintest stars are left out and only the glow shows them.
+- **Not shown yet:** known exoplanets, moons of generated planets, shadows of moons on planets, and atmospheres.
 
 ## Controls
 | Mouse and keyboard | |

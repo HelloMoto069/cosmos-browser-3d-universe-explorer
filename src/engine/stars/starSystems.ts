@@ -2,16 +2,19 @@ import { Frame, removeFrame } from '../core/frames';
 import { AU, KM, PARSEC } from '../core/units';
 import { distance, scale, sub, vec3, type Vec3d } from '../core/vec3d';
 import type { StarCatalog } from './catalog';
-import { estimateStar, type StarEstimate } from './starPhysics';
+import { hashInts, SeedPurpose } from '../core/hash';
+import { addPlanets, type Planet } from '../planets';
+import { estimateStar, massFor, type StarEstimate } from './starPhysics';
 
 /** Stars closer together than this belong to one system. */
 const LINK = (20_000 * AU) / PARSEC;
 /** Radius in metres for a star whose size cannot be estimated: the Sun's. */
-const SUN_RADIUS = 695_700 * KM;
+export const SUN_RADIUS = 695_700 * KM;
 const PC_KM = PARSEC / KM;
 
 export interface Star {
-  readonly index: number;
+  /** Number in the real catalogue. Null for a made-up star. */
+  readonly index: number | null;
   readonly id: string;
   readonly name: string;
   readonly frame: Frame;
@@ -22,6 +25,8 @@ export interface Star {
   readonly estimate: StarEstimate;
   /** Absolute magnitude. */
   readonly magnitude: number;
+  /** All made up, even around real stars. */
+  readonly planets: Planet[];
 }
 
 export interface StarSystem {
@@ -32,7 +37,8 @@ export interface StarSystem {
 export const starId = (index: number): string => (index === 0 ? 'sun' : `star:${index}`);
 export const starIndex = (id: string): number | null => {
   if (id === 'sun') return 0;
-  return id.startsWith('star:') ? Number(id.slice(5)) : null;
+  const match = /^star:(\d+)$/.exec(id);
+  return match ? Number(match[1]) : null;
 };
 
 /** Star systems loaded around the camera and its target. The Solar System is not one of these. */
@@ -42,8 +48,10 @@ export class StarSystems {
   private readonly galaxy: Frame;
   /** The Sun's place in the galaxy frame. */
   private readonly origin: Vec3d;
+  private readonly universeSeed: number;
 
-  constructor(catalog: StarCatalog, galaxy: Frame, origin: Vec3d) {
+  constructor(catalog: StarCatalog, galaxy: Frame, origin: Vec3d, universeSeed = 0) {
+    this.universeSeed = universeSeed;
     this.catalog = catalog;
     this.galaxy = galaxy;
     this.origin = origin;
@@ -107,8 +115,17 @@ export class StarSystems {
         radius: (estimate.radius ?? 1) * SUN_RADIUS,
         estimate,
         magnitude,
+        planets: [],
       };
     });
+    for (const s of stars) {
+      const i = s.index!;
+      const others = stars.filter((o) => o !== s).map((o) => (distance(o.position, s.position) * KM) / AU);
+      const color = catalog.colorIndex(i) ?? 0.65;
+      // The Hipparcos number survives a rebuild of the star file. The row number might not.
+      const seed = hashInts(this.universeSeed, catalog.hip(i) || -i, SeedPurpose.Planets);
+      addPlanets(s, seed, massFor(s.magnitude, color), others.length > 0 ? Math.min(...others) : null);
+    }
     const system = { frame, stars };
     this.loaded.set(primary, system);
     return system;

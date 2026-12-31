@@ -39,7 +39,7 @@ export const GRID_COUNT = 21;
 export const GRID_SPACING = 4;
 
 export function createTestScene() {
-  const { universe, galaxy, system } = createTopFrames('Test system');
+  const { universe, galaxy, system } = createTopFrames('Test system', vec3(8000, 0, 0));
   const planet = new Frame({
     id: 'planet',
     name: 'Test sphere',

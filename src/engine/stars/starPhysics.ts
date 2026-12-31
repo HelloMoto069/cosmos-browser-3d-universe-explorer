@@ -1,3 +1,4 @@
+import { dpow } from '../core/dmath';
 import dwarfTable from '../../../data/dwarf-stars.json';
 import { LIGHT_SPEED } from '../core/units';
 
@@ -11,7 +12,7 @@ export interface StarEstimate {
   color: [number, number, number];
 }
 
-type Dwarf = [type: string, temperature: number, radius: number, magnitude: number, colorIndex: number];
+type Dwarf = [type: string, temperature: number, radius: number, magnitude: number, colorIndex: number, mass: number];
 const DWARFS = dwarfTable.rows as Dwarf[];
 
 /** From the Sun's row in the catalogue. */
@@ -39,13 +40,13 @@ const REDDEST = 2;
 const isRedDwarf = (magnitude: number, bv: number): boolean => magnitude > 7.5 && bv > 0.95;
 
 /** Reads the dwarf table at a value of one column, between rows. */
-function fromTable(key: 3 | 4, value: number, wanted: 1 | 2): number {
+function fromTable(key: 3 | 4, value: number, wanted: 1 | 2 | 5): number {
   const last = DWARFS.length - 1;
   let i = 0;
   while (i < last - 1 && DWARFS[i + 1]![key] < value) i++;
   const [a, b] = [DWARFS[i]!, DWARFS[i + 1]!];
   const t = Math.min(1, Math.max(0, (value - a[key]) / (b[key] - a[key] || 1)));
-  return a[wanted] * (b[wanted] / a[wanted]) ** t;
+  return a[wanted] * dpow(b[wanted] / a[wanted], t);
 }
 
 /** Colour index of a typical dwarf with this spectral type, such as "K2III" or "M5". */
@@ -68,9 +69,38 @@ export function estimateStar(absolute: number, colorIndex: number | null, spectr
   }
   // Compares visible light output per area with the Sun's, treating both as black bodies.
   const temperature = temperatureFromColor(Math.min(bv, REDDEST));
-  const output = 10 ** (0.4 * (SUN_MAGNITUDE - absolute));
+  const output = dpow(10, 0.4 * (SUN_MAGNITUDE - absolute));
   const perArea = glow(GREEN, temperature) / glow(GREEN, SUN_TEMPERATURE);
   return { temperature, radius: Math.sqrt(output / perArea), color: colorOf(temperature) };
+}
+
+/** How far above a typical dwarf of its colour a star shines, in magnitudes. */
+const aboveDwarf = (absolute: number, bv: number): number => fromTableLinear(bv) - absolute;
+
+function fromTableLinear(bv: number): number {
+  const i = Math.max(1, DWARFS.findIndex((d) => d[4] >= bv));
+  const [a, b] = [DWARFS[i - 1]!, DWARFS[i]!];
+  const t = Math.min(1, Math.max(0, (bv - a[4]) / (b[4] - a[4] || 1)));
+  return a[3] + (b[3] - a[3]) * t;
+}
+
+/** Spectral type of a made-up star, from the dwarf with the closest colour and its brightness. */
+export function typeFor(absolute: number, bv: number): string {
+  if (absolute > 9 && bv < 0.95) return 'White dwarf';
+  if (isRedDwarf(absolute, bv)) return `${DWARFS.reduce((x, y) => (Math.abs(y[3] - absolute) < Math.abs(x[3] - absolute) ? y : x))[0]} V`;
+  const letter = DWARFS.reduce((x, y) => (Math.abs(y[4] - bv) < Math.abs(x[4] - bv) ? y : x))[0];
+  const above = aboveDwarf(absolute, bv);
+  if (absolute < -4.5) return `${letter} I`;
+  if (above > 2.5) return `${letter} III`;
+  return `${letter} ${above > 1.4 ? 'IV' : 'V'}`;
+}
+
+/** Rough mass in Suns. Dwarfs follow the table; for giants it is a typical value, not an estimate. */
+export function massFor(absolute: number, bv: number): number {
+  if (absolute > 9 && bv < 0.95) return 0.6;
+  if (absolute < -4.5) return 12;
+  if (absolute < 3.5 && aboveDwarf(absolute, bv) > 2.5) return 1.5;
+  return fromTable(3, absolute, 5);
 }
 
 /** Lopsided bell curve used by the fits below. Wavelengths in nanometres. */

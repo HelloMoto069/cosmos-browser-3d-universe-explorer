@@ -3,7 +3,7 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**Status:** Phases 1 to 3 are built. Phase 4 waits for your go-ahead.
+**Status:** Phases 1 to 4 are built. Phase 5 waits for your go-ahead.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
@@ -144,3 +144,9 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - Red dwarfs take temperature and size from a table of measured dwarf stars. A formula from colour alone made Proxima Centauri several times too small.
 - Star positions come from HYG's year-2000 coordinates. Its x, y, z columns disagree with them slightly for fast-moving stars.
 - Constellation lines and a "Look at" action were added.
+
+## Changes from the plan in Phase 4
+- The Milky Way's glow is ray-marched from the same model that places its stars. It is drawn live at low resolution while flying, then stored as an all-round picture once the camera settles.
+- Generated stars are kept below magnitude 8 as seen from the Sun, and at least 25 parsecs away.
+- Work runs on two background threads, so that slow pictures do not hold up the stars.
+- There is no general `ChunkManager` yet. Each band of star brightness reloads as a whole when the camera leaves its box. Phase 5 needs a finer one for terrain.

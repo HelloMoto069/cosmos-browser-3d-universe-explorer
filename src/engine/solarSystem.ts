@@ -6,6 +6,7 @@ import { SOLAR_SYSTEM, type BodyData } from './sim/bodyData';
 import { orbitState, solveOrbit, type OrbitState } from './sim/ephemeris';
 import type { Ellipse } from './sim/kepler';
 import { bodyOrientation } from './sim/rotation';
+import { sunInGalaxy } from './procgen/galaxyModel';
 import { createTopFrames, type TopFrames } from './topFrames';
 
 export interface Body {
@@ -50,7 +51,7 @@ function enterRadius(data: BodyData): number {
 }
 
 export class SolarSystem {
-  readonly frames: TopFrames = createTopFrames('Solar System');
+  readonly frames: TopFrames = createTopFrames('Solar System', sunInGalaxy());
   readonly bodies: Body[] = [];
   readonly sun: Body;
   private readonly states = new Map<string, OrbitState>();

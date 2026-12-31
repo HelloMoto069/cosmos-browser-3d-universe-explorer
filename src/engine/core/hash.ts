@@ -26,7 +26,17 @@ export function hashString(text: string): number {
 }
 
 /** Keeps independent random streams apart. Values are part of the saved-universe format. */
-export const SeedPurpose = { TestStars: 1 } as const;
+export const SeedPurpose = {
+  TestStars: 1,
+  Stars: 2,
+  Planets: 3,
+  Galaxies: 4,
+  GalaxyShape: 5,
+  Clouds: 6,
+} as const;
+
+/** Raised whenever the same seed would give different content. */
+export const GENERATOR_VERSION = 1;
 
 export function objectSeed(
   universeSeed: number,

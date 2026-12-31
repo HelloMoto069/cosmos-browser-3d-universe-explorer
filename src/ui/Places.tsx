@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
 import type { Engine } from '../engine/Engine';
+import { MEGAPARSEC } from '../engine/core/units';
+import { distance } from '../engine/core/vec3d';
+import { galaxyId, galaxyName } from '../engine/deepSpace';
 import type { Body } from '../engine/solarSystem';
 import type { StarCatalog } from '../engine/stars/catalog';
 import { starId } from '../engine/stars/starSystems';
 import { useUi } from './store';
 
-/** The list of places: the Solar System, or the stars. */
+/** The list of places: the Solar System, the real stars, or what is generated. */
 export function Places({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
   const group = useUi((s) => s.placeGroup);
   const setGroup = useUi((s) => s.setPlaceGroup);
@@ -18,8 +21,13 @@ export function Places({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
         <button type="button" aria-pressed={group === 'stars'} onClick={() => setGroup('stars')}>
           Stars
         </button>
+        <button type="button" aria-pressed={group === 'galaxy'} onClick={() => setGroup('galaxy')}>
+          Galaxies
+        </button>
       </div>
-      {group === 'solar' ? <Bodies engine={engine} bodies={bodies} /> : <Stars engine={engine} />}
+      {group === 'solar' && <Bodies engine={engine} bodies={bodies} />}
+      {group === 'stars' && <Stars engine={engine} />}
+      {group === 'galaxy' && <Generated engine={engine} />}
       <Display />
     </>
   );
@@ -116,7 +124,55 @@ function StarList({ engine, catalog }: { engine: Engine; catalog: StarCatalog })
           {list(brightest)}
         </>
       )}
-      <p className="note">{(catalog.count - 1).toLocaleString('en')} real stars. No planets are shown around them yet.</p>
+      <p className="note">{(catalog.count - 1).toLocaleString('en')} real stars. Any planets around them are procedural.</p>
+    </>
+  );
+}
+
+const NEIGHBOURS = 10;
+
+/** Generated places near the camera. Refreshed on demand, since the camera may be moving fast. */
+function Generated({ engine }: { engine: Engine }) {
+  const deep = engine.deep!;
+  // Changes about once a second while the panel is open. The lists read live engine state.
+  const tick = useUi((s) => Math.floor(s.beat / 10));
+  const { stars, galaxies, inside } = useMemo(() => {
+    void tick;
+    const home = { ...deep.relativeTo(engine.camera, engine.frames.universe, MEGAPARSEC) };
+    return {
+      inside: deep.current.name,
+      stars: deep.neighbours(engine.camera, NEIGHBOURS).map((n) => ({ id: n.id, name: deep.nameOf(n.id) })),
+      galaxies: deep.field
+        .map((e) => ({ id: galaxyId(e.key), name: galaxyName(e.seed), distance: distance(e.position, home) }))
+        .toSorted((a, b) => a.distance - b.distance)
+        .slice(0, NEIGHBOURS),
+    };
+    // oxlint-disable-next-line react/memo-dependencies -- see above
+  }, [deep, engine, tick]);
+  const list = (items: { id: string; name: string }[]) => (
+    <ul className="stars">
+      {items.map((i) => (
+        <li key={i.id}>
+          <Entry engine={engine} id={i.id} name={i.name} />
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      <ul className="stars">
+        <li>
+          <Entry engine={engine} id={galaxyId('mw')} name="Milky Way" />
+        </li>
+      </ul>
+      <h3>Procedural stars nearest to you</h3>
+      {stars.length > 0 ? list(stars) : <p className="note">None close by.</p>}
+      <h3>Procedural galaxies nearest to you</h3>
+      {list(galaxies)}
+      <p className="note">
+        These are generated, not real. Stars shown belong to {inside === 'Milky Way' ? 'the Milky Way' : inside}. Other
+        galaxies appear once you leave the Milky Way. Real neighbours such as Andromeda are not included.
+      </p>
     </>
   );
 }

@@ -16,6 +16,14 @@ export class ResourceTracker {
     return item;
   }
 
+  /** Frees one resource before the rest. */
+  remove(item: Disposable): void {
+    if (!this.items.has(item)) return;
+    this.total -= this.items.get(item)!;
+    this.items.delete(item);
+    item.dispose();
+  }
+
   get bytes(): number {
     return this.total;
   }

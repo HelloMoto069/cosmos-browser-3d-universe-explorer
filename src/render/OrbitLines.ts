@@ -3,12 +3,10 @@ import type { Engine } from '../engine/Engine';
 import { KM } from '../engine/core/units';
 import { vec3 } from '../engine/core/vec3d';
 import { pointAt } from '../engine/sim/kepler';
-import type { Body } from '../engine/solarSystem';
-import { bodyColor } from './BodiesView';
 import { geometryBytes } from './geometryBytes';
 import type { ResourceTracker } from './ResourceTracker';
 import { orbitFragment, orbitVertex } from './shaders/body.glsl';
-import { smoothstep, type FrameView } from './view';
+import { smoothstep, type FrameView, type ViewBody } from './view';
 
 const HALF = 192;
 const POINTS = HALF * 2 + 1;
@@ -19,12 +17,12 @@ const ORIGIN = vec3();
  * bunch up around the body, so the line runs through it instead of cutting a corner beside it.
  */
 export class OrbitLines {
-  private readonly lines: { body: Body; line: Line<BufferGeometry, ShaderMaterial>; at: BufferAttribute }[];
+  private readonly lines: { body: ViewBody; line: Line<BufferGeometry, ShaderMaterial>; at: BufferAttribute }[];
   private readonly offsets = new Float64Array(POINTS);
   private readonly center = vec3();
   private readonly point = vec3();
 
-  constructor(scene: Scene, bodies: Body[], resources: ResourceTracker) {
+  constructor(scene: Scene, bodies: readonly ViewBody[], resources: ResourceTracker, colorOf: (id: string) => string) {
     const trail = new Float32Array(POINTS);
     for (let i = 0; i < POINTS; i++) {
       const s = (i - HALF) / HALF;
@@ -40,7 +38,7 @@ export class OrbitLines {
         geometry.setAttribute('position', at);
         geometry.setAttribute('trail', new BufferAttribute(trail, 1));
         resources.add(geometry, geometryBytes(geometry));
-        const color = new Color(bodyColor(body.id)).lerp(new Color('#c8d4e6'), 0.45);
+        const color = new Color(colorOf(body.id)).lerp(new Color('#c8d4e6'), 0.45);
         const material = resources.add(
           new ShaderMaterial({
             vertexShader: orbitVertex,
@@ -64,7 +62,7 @@ export class OrbitLines {
       if (!line.visible) continue;
       line.material.uniforms.uAlpha!.value = alpha;
       const { ellipse } = body;
-      const c = engine.relative(this.center, body.orbitFrame!, ORIGIN);
+      const c = engine.relative(this.center, body.orbitFrame!, body.orbitCenter ?? ORIGIN);
       const out = at.array as Float32Array;
       for (let i = 0; i < POINTS; i++) {
         const p = pointAt(this.point, ellipse!, ellipse!.anomaly + this.offsets[i]!);
@@ -76,7 +74,7 @@ export class OrbitLines {
     }
   }
 
-  private alpha(body: Body, view: FrameView): number {
+  private alpha(body: ViewBody, view: FrameView): number {
     const self = view.bodies.find((v) => v.body === body)!;
     const parent = view.bodies.find((v) => v.body === body.parent)!;
     const size = (body.ellipse!.a * KM * view.focal) / parent.distance;

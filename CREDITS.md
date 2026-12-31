@@ -70,6 +70,24 @@ Deimos, Mimas, Miranda, Ariel, Umbriel, Titania and Oberon use a plain grey plac
 
 Star temperatures use Ballesteros (2012), EPL 97, 34008. Star colours use the CIE 1931 fits of Wyman, Sloan and Shirley (2013), JCGT 2(2).
 
+## Generated galaxy, stars and planets
+Everything generated is labelled "Procedural" in the app. It follows these published results. Nothing below is copied code or images.
+
+| Used for | Source |
+|---|---|
+| Mix of star brightness and colour (`data/star-population.json`, made by `npm run population`) | Counted from the HYG Database, so also CC BY-SA 4.0 |
+| Discs, bulge and gas | McMillan (2017), MNRAS 465, 76. Values read from [galpy](https://github.com/jobovy/galpy) |
+| Sun to centre, 8.122 kpc | GRAVITY Collaboration (2018), A&A 615, L15. Value read from [Astropy](https://www.astropy.org) |
+| Sun's height above the disc | Bennett & Bovy (2019), MNRAS 482, 1417. Value read from Astropy |
+| Spiral arms | Reid et al. (2019), ApJ 885, 131. Values read from [SpiralMap](https://pypi.org/project/SpiralMap/) |
+| Bar angle | galpy's default bar |
+| Dust per amount of gas | Bohlin, Savage & Drake (1978), ApJ 224, 132, from memory and rounded |
+| Number and brightness of galaxies | Blanton et al. (2003), ApJ 592, 819 |
+| Number of planets | Dressing & Charbonneau (2015), ApJ 807, 45; Johnson et al. (2010), PASP 122, 905; Cumming et al. (2008), PASP 120, 531. Taken from the papers' summaries |
+| Planet mass from size | Chen & Kipping (2017), ApJ 834, 17, from memory |
+
+**My own choices, not measurements:** the bar's length, the arms on the far side of the galaxy, the shapes of dust clouds, wide planet orbits, planet colours, the share of each galaxy type, and how strongly arms and glow are brightened.
+
 ## Libraries shipped in the app
 | Library | Licence |
 |---|---|

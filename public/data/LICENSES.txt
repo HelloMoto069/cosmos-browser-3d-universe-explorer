@@ -3,6 +3,7 @@ Adapted from the HYG Database v4.1 by astronexus, https://github.com/astronexus/
 Licensed under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 Changes: converted to a compact binary, axes turned to the ecliptic, and stars without a distance
 kept only if brighter than magnitude 6.5.
+The mix of made-up stars in the app is counted from the same database, under the same licence.
 
 Constellation lines in star-names.json
 From d3-celestial, https://github.com/ofrohn/d3-celestial, matched to stars in the catalogue.

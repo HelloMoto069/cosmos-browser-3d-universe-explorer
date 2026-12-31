@@ -28,9 +28,9 @@ async function onLabel(page: Page, name: string, clicks: number): Promise<void> 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: clicks });
 }
 
-/** Textures now on the GPU, from the debug panel. */
-const textures = async (page: Page) =>
-  Number((await page.locator('.panel .rows div', { hasText: 'textures' }).locator('dd').innerText()).split('/')[1]);
+/** Graphics memory in MB, from the debug panel. A texture count would depend on which moons are in view today. */
+const memory = async (page: Page) =>
+  parseFloat(await page.locator('.panel .rows div', { hasText: 'GPU memory' }).locator('dd').innerText());
 
 test('travels to Saturn, and picks a moon in the view', async ({ page }) => {
   const errors = await open(page);
@@ -92,16 +92,17 @@ test('frees maps after leaving a planet', async ({ page }) => {
   await goTo(page, 'Neptune');
   await page.waitForTimeout(7000);
   await page.getByRole('button', { name: 'Debug' }).click();
-  const before = await textures(page);
+  const before = await memory(page);
   await page.getByRole('button', { name: 'Places' }).click();
   await goTo(page, 'Jupiter');
   await page.getByRole('button', { name: 'Debug' }).click();
-  expect(await textures(page)).toBeGreaterThan(before);
+  expect(await memory(page)).toBeGreaterThan(before + 5);
   await shot(page, 'jupiter');
   await page.getByRole('button', { name: 'Places' }).click();
   await goTo(page, 'Neptune');
   await page.getByRole('button', { name: 'Debug' }).click();
-  await expect.poll(() => textures(page), { timeout: 15_000 }).toBe(before);
+  // One map is 11 MB.
+  await expect.poll(async () => Math.abs((await memory(page)) - before), { timeout: 15_000 }).toBeLessThan(2);
   await shot(page, 'neptune');
   expect(errors).toEqual([]);
 });

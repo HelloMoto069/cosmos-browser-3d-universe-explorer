@@ -15,10 +15,12 @@ export type PanelId = 'places' | 'controls' | 'debug';
 interface UiState extends DisplayOptions {
   /** Null until the first frame has been drawn. */
   hud: EngineSnapshot | null;
+  /** Counts HUD updates, for lists that refresh more slowly. */
+  beat: number;
   perf: PerfSnapshot | null;
   panel: PanelId | null;
   infoOpen: boolean;
-  placeGroup: 'solar' | 'stars';
+  placeGroup: 'solar' | 'stars' | 'galaxy';
   /** Progress of the star file. */
   stars: 'loading' | 'ready' | 'failed';
   mouseLocked: boolean;
@@ -27,7 +29,7 @@ interface UiState extends DisplayOptions {
   sync: (hud: EngineSnapshot, perf: PerfSnapshot) => void;
   togglePanel: (panel: PanelId) => void;
   toggleInfo: () => void;
-  setPlaceGroup: (placeGroup: 'solar' | 'stars') => void;
+  setPlaceGroup: (placeGroup: 'solar' | 'stars' | 'galaxy') => void;
   setStars: (stars: 'ready' | 'failed') => void;
   setDisplay: (options: Partial<DisplayOptions>) => void;
   setMouseLocked: (locked: boolean) => void;
@@ -38,6 +40,7 @@ const startsWide = typeof window !== 'undefined' && window.matchMedia('(min-widt
 
 export const useUi = create<UiState>()((set) => ({
   hud: null,
+  beat: 0,
   perf: null,
   orbits: true,
   labels: true,
@@ -50,7 +53,7 @@ export const useUi = create<UiState>()((set) => ({
   infoOpen: startsWide,
   mouseLocked: false,
   fatal: null,
-  sync: (hud, perf) => set({ hud, perf }),
+  sync: (hud, perf) => set((s) => ({ hud, perf, beat: s.beat + 1 })),
   togglePanel: (panel) => set((s) => ({ panel: s.panel === panel ? null : panel })),
   toggleInfo: () => set((s) => ({ infoOpen: !s.infoOpen })),
   setPlaceGroup: (placeGroup) => set({ placeGroup }),

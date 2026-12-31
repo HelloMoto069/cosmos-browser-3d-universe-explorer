@@ -1,9 +1,24 @@
 import type { Vec3d } from '../engine/core/vec3d';
-import type { Body } from '../engine/solarSystem';
+import type { Frame } from '../engine/core/frames';
+import type { Ellipse } from '../engine/sim/kepler';
+
+/** What drawing needs to know of a body, whether real or made up. */
+export interface ViewBody {
+  readonly id: string;
+  readonly kind: 'star' | 'planet' | 'moon';
+  readonly parent: ViewBody | null;
+  readonly frame: Frame;
+  readonly position: Vec3d;
+  readonly radius: number;
+  readonly ellipse: Ellipse | null;
+  readonly orbitFrame: Frame | null;
+  /** The point orbited, if not the origin of `orbitFrame`. */
+  readonly orbitCenter?: Vec3d;
+}
 
 /** Where a body is this frame, worked out once and shared by everything that draws it. */
 export interface BodyView {
-  body: Body;
+  body: ViewBody;
   /** Relative to the camera, metres, along the camera frame's axes. */
   relative: Vec3d;
   distance: number;
@@ -29,7 +44,7 @@ export interface FrameView {
 export interface Marker {
   id: string;
   name: string;
-  kind: 'star' | 'planet' | 'moon';
+  kind: 'star' | 'planet' | 'moon' | 'galaxy';
   /** Lower ranks win when names overlap. */
   rank: number;
   x: number;
