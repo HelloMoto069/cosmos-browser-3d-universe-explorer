@@ -7,6 +7,7 @@ import { useUi } from '../ui/store';
 import { TouchStick } from '../ui/TouchStick';
 import { workerGenerate } from './background';
 import { CosmosCanvas } from './CosmosCanvas';
+import { loadHeights } from './loadHeights';
 import { loadStars } from './loadStars';
 import { ErrorScreen, LoadingScreen } from './Screens';
 
@@ -21,9 +22,12 @@ function hasWebGL2(): boolean {
 
 export function App() {
   const [supported] = useState(hasWebGL2);
-  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD, workerGenerate()));
+  const [engine] = useState(() => new Engine(UNIVERSE_SEED, Date.now, WORLD, workerGenerate(), loadHeights));
   const ready = useUi((s) => s.hud !== null);
   const fatal = useUi((s) => s.fatal);
+
+  // For trying things out while developing.
+  if (import.meta.env.DEV) Object.assign(window, { engine });
 
   useEffect(() => {
     if (!supported || !engine.solar) return;

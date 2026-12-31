@@ -79,6 +79,7 @@ function Sites({ engine }: { engine: Engine }) {
 const KEYS: [string, string][] = [
   ['Click', 'Select'],
   ['Double-click or G', 'Go there'],
+  ['B', 'Descend to the ground'],
   ['V', 'Turn to the selection'],
   ['Drag', 'Look around'],
   ['W A S D', 'Forward, left, back, right'],
@@ -133,6 +134,7 @@ function Debug() {
         ['GPU memory (estimate)', formatMB(perf.gpuBytes)],
         ['JS heap', perf.heapBytes === null ? 'Not reported' : formatMB(perf.heapBytes)],
         ['Render scale', `${Math.round(perf.renderScale * 100)}%`],
+        ['Ground patches', hud.terrain?.solid ? `${n(hud.terrain.loaded)} loaded, ${n(hud.terrain.waiting)} waiting` : 'None'],
         ['Reference frame', `${hud.frameName} (${hud.frameKind})`],
         ['Position step, 64-bit', formatStep(hud.step64)],
         ['Position step, 32-bit', formatStep(hud.step32)],

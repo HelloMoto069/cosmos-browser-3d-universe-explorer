@@ -6,6 +6,11 @@ import { GalaxyModel, sunInGalaxy } from '../../src/engine/procgen/galaxyModel';
 import { milkyWay } from '../../src/engine/procgen/galaxySpec';
 import { planPlanets } from '../../src/engine/procgen/planets';
 import { BANDS, StarCells } from '../../src/engine/procgen/starCells';
+import type { Planet } from '../../src/engine/planets';
+import { drawGlobe } from '../../src/engine/terrain/globe';
+import { decodeGrid, HeightField, HeightGrid } from '../../src/engine/terrain/heightField';
+import { buildPatch, patchBuffers } from '../../src/engine/terrain/patch';
+import { planetWorld, type SurfaceSpec } from '../../src/engine/terrain/surface';
 
 function hashBytes(view: ArrayBufferView): number {
   const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
@@ -15,6 +20,15 @@ function hashBytes(view: ArrayBufferView): number {
 }
 /** Every digit counts, so the smallest difference in arithmetic shows. */
 const hashNumbers = (values: number[]): number => hashBytes(new Float64Array(values));
+
+function groundHash(spec: SurfaceSpec, grid: HeightGrid | null): number {
+  const field = new HeightField(spec, grid);
+  const patches = [0, 1, 2, 3, 4, 5].map((face) => {
+    const n = 2 ** (face * 3);
+    return buildPatch(field, { face, level: face * 3, x: Math.floor(n * 0.4), y: Math.floor(n * 0.7) }, 16);
+  });
+  return hashInts(...patches.flatMap((p) => [hashNumbers([p.center.x, p.center.y, p.center.z]), ...patchBuffers(p).map((b) => hashBytes(new Uint8Array(b)))]));
+}
 
 /** Fingerprints of what one seed generates. Run in Node and in the browser, which must agree. */
 export function universeHashes(seedText: string): Record<string, number> {
@@ -35,7 +49,15 @@ export function universeHashes(seedText: string): Record<string, number> {
   const field = galaxiesAround(seed, vec3());
   const galaxies = field.flatMap((g) => [g.seed, g.position.x, g.position.y, g.position.z, g.magnitude, g.size, ...g.axes]);
   const other = field.find((g) => g.kind === 'spiral')!;
+  const worlds = (['temperate', 'rock', 'lava', 'ice'] as const).map(
+    (type, i) => planetWorld({ id: type, radius: 5e6 + i * 1e6, plan: { type, seed: seed + i, mass: 1, radius: 1, temperature: 260 } } as Planet).spec,
+  );
+  // Stands in for a file of real heights, which this test does not load.
+  const planes = Uint8Array.from({ length: 2048 * 1024 * 2 }, (_, i) => (i < 2048 * 1024 ? 0 : (Math.imul(i, 0x9e3779b1) >>> 28) % 5));
+  const grid = new HeightGrid('mars', decodeGrid('mars', planes));
   return {
+    ground: hashInts(...worlds.map((w) => groundHash(w, null)), groundHash({ ...worlds[1]!, grid: 'mars' }, grid)),
+    globe: hashBytes(drawGlobe(worlds[0]!, 128)),
     stars: hashInts(...stars),
     planets: hashNumbers(planets),
     galaxies: hashNumbers(galaxies),

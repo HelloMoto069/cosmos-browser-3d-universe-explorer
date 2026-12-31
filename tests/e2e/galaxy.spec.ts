@@ -39,12 +39,43 @@ test('a browser generates the same universe as Node', async ({ page }) => {
   expect(hashes).toEqual(JSON.parse(readFileSync('tests/fixtures/universe-hash.json', 'utf8')));
 });
 
+/** Counts the 512-pixel pictures on the GPU. Only galaxies have them. */
+async function watchGalaxyMaps(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const live = new Set<unknown>();
+    let bound: unknown = null;
+    const gl = WebGL2RenderingContext.prototype;
+    const { bindTexture, texStorage2D, deleteTexture } = gl;
+    gl.bindTexture = function (target, texture) {
+      bound = texture;
+      bindTexture.call(this, target, texture);
+    };
+    gl.texStorage2D = function (target, levels, format, width, height) {
+      if (width === 512 && height === 512) live.add(bound);
+      texStorage2D.call(this, target, levels, format, width, height);
+    };
+    gl.deleteTexture = function (texture) {
+      live.delete(texture);
+      deleteTexture.call(this, texture);
+    };
+    Object.assign(window, { galaxyMaps: live });
+  });
+  return () => page.evaluate(() => (window as unknown as { galaxyMaps: Set<unknown> }).galaxyMaps.size);
+}
+
 test('leaves the Milky Way, reaches another galaxy, and frees it on return', async ({ page }) => {
+  const galaxyMaps = await watchGalaxyMaps(page);
   const errors = await openGalaxies(page);
   await expect(list(page, 'galaxies').first()).toBeVisible();
   await page.getByRole('button', { name: 'Debug' }).click();
-  await page.waitForTimeout(4000);
-  const before = await onGpu(page);
+  // Startup is over once nothing new has appeared for a while.
+  let before = await onGpu(page);
+  for (let calm = 0; calm < 4; ) {
+    await page.waitForTimeout(1000);
+    const now = await onGpu(page);
+    calm = String(now) === String(before) ? calm + 1 : 0;
+    before = now;
+  }
   await page.getByRole('button', { name: 'Places' }).click();
 
   await page.getByRole('button', { name: 'Milky Way', exact: true }).click();
@@ -61,14 +92,15 @@ test('leaves the Milky Way, reaches another galaxy, and frees it on return', asy
   await goTo(page);
   await page.waitForTimeout(2500);
   await shot(page, 'other-galaxy');
+  expect(await galaxyMaps()).toBe(2);
 
   await page.getByRole('button', { name: 'Solar System' }).click();
   await page.locator('.bodies').getByRole('button', { name: 'Earth', exact: true }).click();
   await goTo(page);
   await page.getByRole('button', { name: 'Debug' }).click();
-  // The other galaxy's map must go. These stay for good: the glow's second picture, the near stars and the
-  // galaxies round the Milky Way.
-  await expect.poll(async () => (await onGpu(page))[1], { timeout: 15_000 }).toBeLessThanOrEqual(before[1] + 1);
+  await expect.poll(galaxyMaps, { timeout: 15_000 }).toBe(1);
+  // These may stay: the glow's second picture, and the maps of the Sun and Moon, sent once they are in view.
+  await expect.poll(async () => (await onGpu(page))[1], { timeout: 15_000 }).toBeLessThanOrEqual(before[1] + 3);
   await expect.poll(async () => (await onGpu(page))[0], { timeout: 15_000 }).toBeLessThanOrEqual(before[0] + 2);
   expect(errors).toEqual([]);
 });

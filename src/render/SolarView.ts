@@ -18,7 +18,7 @@ const SUN_MAGNITUDE = 4.85;
 
 export class SolarView {
   readonly textures: TextureStore;
-  private readonly bodies: BodiesView;
+  readonly bodies: BodiesView;
   private readonly orbits: OrbitLines;
   private readonly dots: BodyDots;
   private readonly markerList: Marker[];
@@ -27,7 +27,7 @@ export class SolarView {
   constructor(gl: WebGLRenderer, scene: Scene, solar: SolarSystem, resources: ResourceTracker, detail: 'low' | 'high') {
     this.textures = new TextureStore(gl.capabilities.getMaxAnisotropy());
     const maxWidth = Math.min(gl.capabilities.maxTextureSize, detail === 'high' ? 4096 : 2048);
-    this.bodies = new BodiesView(scene, solar.bodies, this.textures, resources, maxWidth);
+    this.bodies = new BodiesView(scene, solar.bodies, this.textures, resources, maxWidth, detail);
     this.orbits = new OrbitLines(scene, solar.bodies, resources, bodyColor);
     this.dots = new BodyDots(scene, solar.bodies, resources, bodyColor);
     this.view = createView(solar.bodies);
@@ -55,8 +55,8 @@ export class SolarView {
     Object.assign(this.view, size);
     measureBodies(engine, this.view);
     this.bodies.update(engine, this.view, seconds);
-    this.orbits.update(engine, this.view, options.orbits);
-    this.dots.update(this.view, pixelRatio);
+    this.orbits.update(engine, this.view, options.orbits && !engine.nearGround);
+    this.dots.update(this.view, pixelRatio, this.bodies.sky(engine.ground?.host.id ?? '')?.model.veil);
   }
 
   /** `faintest` hides the Sun's name where the Sun itself is too dim to see. */

@@ -10,19 +10,23 @@ import {
 import { DeepSpace, galaxyKey, isWithin, type Galaxy } from './deepSpace';
 import { hashString } from './core/hash';
 import { PARSEC } from './core/units';
-import { lookRotation, multiply, normalizeQuat, quat, rotate } from './core/quatd';
-import { addScaled, dot, length, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
+import { lookRotation, multiply, normalizeQuat, quat, rotate, rotateInverse } from './core/quatd';
+import { addScaled, copy, dot, length, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
 import { InputController } from './input/InputController';
 import type { Intent } from './input/intent';
 import { ACCURATE_FROM, ACCURATE_TO } from './sim/ephemeris';
 import { RATES, SimClock } from './sim/clock';
-import { Flight } from './sim/flight';
+import { Flight, MAX_SPEED } from './sim/flight';
 import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
+import { Descent, landingSite, Leveller, nearness, speedLimit } from './sim/hover';
 import { movePlanets, parsePlanetId, type Planet } from './planets';
 import { SolarSystem, type Body } from './solarSystem';
 import type { StarCatalog } from './stars/catalog';
 import { StarSystems, starIndex, type Star } from './stars/starSystems';
 import { inlineGenerate, type Generate } from './streaming/generator';
+import { Ground, HOVER, type Host, type LoadHeights } from './terrain/ground';
+import { bodyWorld, planetWorld, type World } from './terrain/surface';
+import { TerrainStreamer, type TerrainDetail } from './terrain/terrainStreamer';
 import { createTestScene, type TestSceneData } from './testScene';
 import type { TopFrames } from './topFrames';
 
@@ -32,6 +36,8 @@ export type Command =
   | { type: 'select'; id: string }
   /** Fly to a body, or jump to a site in the test scene. */
   | { type: 'goTo'; id?: string }
+  /** Fly down to just above the target's ground. */
+  | { type: 'descend' }
   /** Turn to face the target. */
   | { type: 'lookAt' }
   | { type: 'setLogSpeed'; value: number }
@@ -63,6 +69,10 @@ export interface EngineSnapshot {
   targetId: string;
   targetName: string;
   travelling: boolean;
+  /** Height above the ground or water of the world below, in metres. Null when none is near. */
+  height: number | null;
+  /** Null when no world is near enough to show its ground. */
+  terrain: { name: string; state: Ground['state']; solid: boolean; loaded: number; waiting: number } | null;
   unixMs: number;
   paused: boolean;
   reversed: boolean;
@@ -77,9 +87,18 @@ export interface EngineSnapshot {
 
 /** Longest step taken in one frame, so a stalled tab does not fling the camera away. */
 const MAX_STEP = 0.1;
-/** Closest approach to a body's centre, in radii. Real ground contact arrives in Phase 5. */
+/** Closest approach to the centre of a star, or a world whose ground is not loaded, in radii. */
 const CLEARANCE = 1.02;
 const PASSING_CLEARANCE = 1.15;
+/** Seconds a journey takes to rise from the ground it starts on. */
+const LIFT_OFF = 2.5;
+/** The ground of a world loads within this many radii, and is dropped beyond the second number. */
+const GROUND_WITHIN = 2.6;
+const GROUND_BEYOND = 3.2;
+/** Farther out than this many radii, a descent starts with an ordinary journey. */
+const DESCEND_FROM = 12;
+/** Above this many radians per second, terrain only shows its coarsest levels. */
+const TOO_FAST = 0.6;
 /** A body that moves further than this share of its frame per update cannot capture the camera. */
 const CAPTURE_SHARE = 0.05;
 
@@ -93,6 +112,10 @@ const LOAD_WITHIN = 0.5;
 const STAR_CHECK = 10;
 /** Where stars of unknown distance are drawn, in parsecs. Only their direction means anything. */
 export const UNPLACED_DISTANCE = 1000;
+
+const ORIGIN: Vec3d = { x: 0, y: 0, z: 0 };
+const FORWARD: Vec3d = { x: 0, y: 0, z: -1 };
+const noHeights: LoadHeights = () => Promise.reject(new Error('No height maps here'));
 
 const isSteering = (i: Intent): boolean =>
   i.moveX !== 0 || i.moveY !== 0 || i.moveZ !== 0 || i.roll !== 0 || i.rollDelta !== 0 || i.lookX !== 0 || i.lookY !== 0;
@@ -116,21 +139,44 @@ export class Engine {
   /** Faintest magnitude shown, set by the renderer. Decides how many stars are made. */
   faintest = 6.5;
   naive = false;
+  /** Set by the renderer to suit the device. */
+  terrainDetail: TerrainDetail = { reach: 1.5, keep: 1300, perUpdate: 4, parallel: 4 };
+  /** The world whose ground is near, and its loaded terrain. */
+  ground: Ground | null = null;
+  terrain: TerrainStreamer | null = null;
   /** Width over height, set by the renderer so arrivals fit narrow screens. */
   aspect = 16 / 9;
 
   private target: Target;
   private updates = 0;
-  private journey: GoTo | null = null;
+  private journey: GoTo | Descent | null = null;
+  /** A world to descend to once the camera and its heights are there. */
+  private descendTo: string | null = null;
+  /** The world a journey started on. */
+  private leaving: { id: string; from: number; seconds: number } | null = null;
+  private readonly grounds = new WeakMap<object, Ground>();
+  private readonly leveller = new Leveller();
+  private rolled = false;
+  /** Metres above the ground below, or infinity. */
+  private height = Infinity;
+  /** Fastest speed that is safe near the planets and moons around, in m/s. */
+  private limit = Infinity;
+  /** Extra height kept above ground that is still coarse. Shrinks smoothly as it sharpens. */
+  private rest = 0;
+  readonly eye = { position: vec3(), forward: vec3() };
+  private readonly before = vec3();
+  private readonly groundUp = vec3();
+  private readonly loadHeights: LoadHeights;
   private turn: LookAt | null = null;
   private readonly commands: Command[] = [];
   private readonly scratch = vec3();
   private readonly realNow: () => number;
 
   /** `generate` runs heavy work, in the app on background threads. */
-  constructor(seedText: string, now: () => number, world: WorldName = 'solar', generate: Generate = inlineGenerate()) {
+  constructor(seedText: string, now: () => number, world: WorldName = 'solar', generate: Generate = inlineGenerate(), loadHeights: LoadHeights = noHeights) {
     this.seed = hashString(seedText);
     this.generate = generate;
+    this.loadHeights = loadHeights;
     this.realNow = now;
     this.clock = new SimClock(now());
     this.world = world;
@@ -179,17 +225,129 @@ export class Engine {
     const intent = this.input.consume();
     if (isSteering(intent)) {
       this.turn = null;
+      this.descendTo = null;
       if (this.journey) this.endJourney();
     }
+    this.findGround();
+    this.startDescent();
     if (this.journey) {
-      if (this.journey.step(this.camera, dt)) this.endJourney();
+      if (this.leaving) this.leaving.seconds += dt;
+      if (this.journey.step(this.camera, dt, this.rest < 1)) this.endJourney();
       this.keepClear(this.journey ? PASSING_CLEARANCE : CLEARANCE);
     } else {
-      this.flight.step(this.camera, intent, dt);
+      this.fly(intent, dt);
       if (this.turn?.step(this.camera, this.toTarget(), dt)) this.turn = null;
       this.keepClear(CLEARANCE);
       resolveFrame(this.camera, this.mayEnter);
     }
+    this.updateTerrain(dt);
+  }
+
+  private fly(intent: Intent, dt: number): void {
+    const { camera, ground, flight } = this;
+    const before = copy(this.before, camera.position);
+    const { height } = this;
+    const { radius } = ground?.host ?? { radius: 1 };
+    flight.step(camera, intent, dt, Math.min(MAX_SPEED, this.limit, ground ? speedLimit(height, radius) : MAX_SPEED));
+    if (intent.roll !== 0 || intent.rollDelta !== 0) this.rolled = true;
+    if (!ground || camera.frame !== ground.frame) this.rolled = false;
+    else if (!this.turn) this.leveller.step(camera, before, nearness(height, radius), !this.rolled, dt);
+  }
+
+  /** The solid worlds and giants that could have ground below, with their surfaces. */
+  private groundOf(host: Host & (Body | Planet)): Ground {
+    let ground = this.grounds.get(host);
+    if (!ground) {
+      const world: World = 'plan' in host ? planetWorld(host) : bodyWorld(host, this.seed)!;
+      ground = new Ground(host, world);
+      this.grounds.set(host, ground);
+    }
+    return ground;
+  }
+
+  /** Keeps the ground of the closest world loaded, and drops it after leaving. */
+  private findGround(): void {
+    if (!this.solar) return;
+    const { camera, scratch } = this;
+    let near: Ground | null = null;
+    let closest = Infinity;
+    this.limit = Infinity;
+    for (const body of this.obstacles()) {
+      if ('kind' in body && body.kind === 'star') continue;
+      if (!('orbitFrame' in body)) continue;
+      const away = length(cameraRelative(scratch, body.frame, body.position, camera.frame, camera.position));
+      const current = this.ground?.host === body;
+      if (!current) this.limit = Math.min(this.limit, speedLimit(away - body.radius, body.radius));
+      // On the way down, that world comes first, from any height.
+      const chosen = body.id === this.descendTo ? !this.journey : current && this.journey instanceof Descent;
+      const within = chosen ? Infinity : current ? GROUND_BEYOND : GROUND_WITHIN;
+      const rank = chosen ? -Infinity : away - body.radius;
+      if (away > within * body.radius || rank >= closest) continue;
+      closest = rank;
+      near = this.groundOf(body as Body | Planet);
+    }
+    if (near === this.ground) return;
+    this.terrain?.close();
+    this.ground?.unload();
+    this.terrain = null;
+    this.ground = near;
+    this.height = near ? length(this.aboveGround(near)) - near.radiusBelow(this.eye.position) : Infinity;
+    this.rest = 0;
+    if (!near?.solid) return;
+    void near.load(this.generate, this.loadHeights);
+    this.terrain = new TerrainStreamer(near, this.generate, this.terrainDetail);
+  }
+
+  /** Low enough to turn with the ground, where orbit lines would only clutter the sky. */
+  get nearGround(): boolean {
+    return this.camera.frame.kind === 'ground';
+  }
+
+  /** The camera along the turning axes of the world below, metres from its centre. */
+  private aboveGround(ground: Ground): Vec3d {
+    const { camera, eye } = this;
+    return camera.frame === ground.frame
+      ? copy(eye.position, camera.position)
+      : cameraRelative(eye.position, camera.frame, camera.position, ground.frame, ORIGIN);
+  }
+
+  private updateTerrain(dt: number): void {
+    const { ground, terrain, camera, eye } = this;
+    if (!ground) return;
+    const p = this.aboveGround(ground);
+    this.height = length(p) - ground.radiusBelow(p);
+    if (!terrain) return;
+    rotate(eye.forward, relativeOrientation(quat(), camera.frame, ground.frame), rotate(eye.forward, camera.orientation, FORWARD));
+    // How fast the ground turns below a camera that does not turn with it.
+    const spin = camera.frame === ground.frame ? 0 : length(addScaled(vec3(), normalize(vec3(), p), this.groundUp, -1)) / Math.max(dt, 1e-3);
+    normalize(this.groundUp, p);
+    terrain.update(eye, dt, spin > TOO_FAST ? 1 : Infinity);
+    // Squares that are still coarse can stand a little above the true ground.
+    const want = terrain.ready ? Math.min(0.01 * ground.host.radius, 0.3 * Math.max(0, terrain.cellBelow(eye) - 2.6)) : 0;
+    this.rest = want > this.rest ? want : want + (this.rest - want) * Math.exp(-dt * 3);
+  }
+
+  /** Unit direction to the light, along a world's turning axes. */
+  private sunOver(ground: Ground): Vec3d {
+    const { host } = ground;
+    const star = 'star' in host ? (host as Planet).star : this.solar!.sun;
+    const d = cameraRelative(vec3(), star.frame, star.position, host.frame, host.position);
+    return normalize(d, rotateInverse(d, host.orientation, d));
+  }
+
+  private startDescent(): void {
+    const { ground, camera, journey } = this;
+    if (this.descendTo === null || journey || !ground || ground.host.id !== this.descendTo) return;
+    if (ground.solid && ground.state !== 'ready' && ground.state !== 'failed') return;
+    this.descendTo = null;
+    this.turn = null;
+    this.rolled = false;
+    const at = copy(vec3(), this.aboveGround(ground));
+    const turn = relativeOrientation(quat(), camera.frame, ground.frame);
+    normalizeQuat(camera.orientation, multiply(camera.orientation, turn, camera.orientation));
+    copy(camera.position, at);
+    camera.frame = ground.frame;
+    this.journey = new Descent(camera, ground, landingSite(ground, at, this.sunOver(ground)));
   }
 
   /** Position relative to the camera in metres, ready to be stored as float32. */
@@ -220,7 +378,15 @@ export class Engine {
       distance: target.reachable ? Math.max(0, away - target.radius) : null,
       targetId: target.id,
       targetName: target.name,
-      travelling: this.journey !== null,
+      travelling: this.journey !== null || this.descendTo !== null,
+      height: this.ground && Number.isFinite(this.height) ? Math.max(0, this.height) : null,
+      terrain: this.ground && {
+        name: this.ground.host.name,
+        state: this.ground.state,
+        solid: this.ground.solid,
+        loaded: this.terrain?.loaded ?? 0,
+        waiting: this.terrain?.waiting ?? 0,
+      },
       unixMs: clock.unixMs,
       paused: clock.paused,
       reversed: clock.reversed,
@@ -242,6 +408,9 @@ export class Engine {
       case 'goTo':
         this.goTo(command.id ?? this.target.id);
         break;
+      case 'descend':
+        this.descend();
+        break;
       case 'lookAt':
         if (!this.journey) this.turn = new LookAt(this.camera);
         break;
@@ -253,6 +422,7 @@ export class Engine {
         break;
       case 'stop':
         this.journey = null;
+        this.descendTo = null;
         set(this.camera.velocity, 0, 0, 0);
         break;
       case 'togglePause':
@@ -352,16 +522,33 @@ export class Engine {
     this.flight.setLogSpeed(s.logSpeed);
   }
 
+  /** Whether a target has ground, or air, to fly down to. */
+  canDescend(id: string): boolean {
+    return this.solar !== null && (this.planet(id) !== null || this.solar.bodies.some((b) => b.id === id && b.kind !== 'star'));
+  }
+
+  private descend(): void {
+    const { id } = this.target;
+    if (!this.canDescend(id)) return;
+    const { target } = this;
+    if (length(this.toTarget()) > DESCEND_FROM * target.radius) this.goTo(id);
+    this.journey &&= this.journey instanceof Descent ? null : this.journey;
+    this.descendTo = id;
+  }
+
   private goTo(id: string): void {
     if (!this.solar) {
       this.jumpToSite(id);
       return;
     }
     this.turn = null;
+    this.descendTo = null;
     this.target = this.findTarget(id);
     this.moveMadeUpPlanets();
     const { camera, target } = this;
     if (!target.reachable) return;
+    const { ground } = this;
+    this.leaving = ground && ground.host.id !== id ? { id: ground.host.id, from: length(this.aboveGround(ground)) / ground.host.radius, seconds: 0 } : null;
     // Fly in the target's own frame from the start, so its motion does not matter.
     const offset = cameraRelative(vec3(), camera.frame, camera.position, target.frame, target.focus);
     const turn = relativeOrientation(quat(), camera.frame, target.frame);
@@ -423,9 +610,13 @@ export class Engine {
   }
 
   private endJourney(): void {
+    const landed = this.journey instanceof Descent;
     this.journey = null;
+    this.leaving = null;
     set(this.camera.velocity, 0, 0, 0);
-    this.matchSpeed();
+    // A brisk pace over the ground.
+    if (landed) this.flight.setLogSpeed(2.2);
+    else this.matchSpeed();
   }
 
   /** Picks a cruise speed that crosses the remaining distance in a few seconds. */
@@ -455,6 +646,23 @@ export class Engine {
     }
   }
 
+  /** How near the camera may be to a body's centre, in metres. */
+  private closestTo(body: Body | Star | Planet, distance: number, clearance: number): number {
+    const { ground } = this;
+    const passing = clearance > CLEARANCE && body.id !== this.target.id;
+    let floor = body.radius * CLEARANCE;
+    if (ground?.host === body && distance < body.radius * 1.3 + ground.world.spec.top) {
+      floor = ground.radiusBelow(this.aboveGround(ground)) + HOVER;
+      floor += this.rest;
+    }
+    if (!passing) return floor;
+    const full = body.radius * PASSING_CLEARANCE;
+    if (this.leaving?.id !== body.id || this.leaving.from > PASSING_CLEARANCE) return full;
+    // Rise smoothly from the ground at the start of a journey.
+    const t = Math.min(1, this.leaving.seconds / LIFT_OFF);
+    return Math.max(floor, body.radius * this.leaving.from + (full - body.radius * this.leaving.from) * t * t * (3 - 2 * t));
+  }
+
   /** Slides the camera around any body it would otherwise fly into. */
   private keepClear(clearance: number): void {
     if (!this.solar) return;
@@ -462,7 +670,7 @@ export class Engine {
     for (const body of this.obstacles()) {
       cameraRelative(scratch, body.frame, body.position, camera.frame, camera.position);
       const distance = length(scratch);
-      const limit = body.radius * (body.id === this.target.id ? CLEARANCE : clearance);
+      const limit = this.closestTo(body, distance, clearance);
       if (distance >= limit || distance === 0) continue;
       const out = scale(scratch, scratch, -1 / distance);
       addScaled(camera.position, camera.position, out, (limit - distance) / camera.frame.metresPerUnit);

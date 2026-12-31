@@ -1,40 +1,34 @@
-/** Made-up planets. The pattern is decoration: real terrain comes with Phase 5. */
+import { airPars } from './air.glsl';
+import { paintPars } from './paint.glsl';
+
+/** Made-up planets from afar. Solid ones show the same ground as up close, from a small picture. */
 export const planetFragment = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
+#ifdef AIR
+${airPars}
+#endif
+${paintPars}
 uniform vec3 uSunDir;
-uniform vec3 uLow;
-uniform vec3 uHigh;
-uniform vec3 uCap;
 /** Shift into the noise, so no two planets look the same. */
 uniform vec3 uShift;
-/** Bands 0..1, molten glow 0..1, cloud cover 0..1, haze 0..1. */
-uniform vec4 uTraits;
+uniform float uBands;
+uniform float uHaze;
 /** Colour of the starlight. */
 uniform vec3 uStar;
+/** Height, temperature, wetness and steepness. */
+uniform sampler2D uGlobe;
+uniform float uHasGlobe;
 varying vec3 vNormalF;
 varying vec3 vToEye;
 varying vec3 vLocal;
+varying vec2 vUv;
 
-float hash(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yzx + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-float noise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-    f.z);
-}
 float clouds(vec3 p) {
   float sum = 0.0;
   float weight = 0.5;
   for (int i = 0; i < 5; i++) {
-    sum += weight * noise(p);
+    sum += weight * soft3(p);
     p = p * 2.03 + 17.0;
     weight *= 0.5;
   }
@@ -45,23 +39,51 @@ void main() {
   #include <logdepthbuf_fragment>
   vec3 n = normalize(vNormalF);
   vec3 q = normalize(vLocal);
-  float day = max(dot(n, uSunDir), 0.0);
+  float facing = dot(n, uSunDir);
+  float day = max(facing, 0.0);
+  vec3 glow = vec3(0.0);
+  vec3 surface;
+  if (uBands > 0.5) {
+    float rough = clouds(q * 2.6 + uShift);
+    float swirl = clouds(vec3(q.x * 2.0, q.y * 9.0, q.z * 2.0) + uShift);
+    float bands = 0.5 + 0.5 * sin(q.y * 17.0 + swirl * 5.0 + uShift.x);
+    surface = mix(uLow, uHigh, bands * 0.8 + swirl * 0.25) * (0.8 + 0.4 * clouds(q * 11.0 + uShift));
+    surface *= 0.92 + 0.16 * rough;
+  } else {
+    // Plain until the picture is ready.
+    surface = mix(uLow, uHigh, 0.5);
+    vec4 g = texture2D(uGlobe, vUv);
+    float h = (g.r * 255.0 - 128.0) / 127.0 * uSpan;
+    float grain = clouds(q * 24.0 + uShift);
+    vec3 land = paint(h, 100.0 + g.g * 400.0, g.b, g.a, 0.5 + (grain - 0.48) * 0.8);
+    #ifdef SEA
+      float water = 1.0 - smoothstep(-0.006, 0.006, h / uSpan);
+      if (uStyle == LAVA) {
+        land = mix(land, vec3(0.03), water);
+        glow = molten(grain) * water * uHasGlobe;
+      } else {
+        vec3 sea = mix(vec3(0.05, 0.19, 0.19), vec3(0.006, 0.028, 0.062), 1.0 - exp(h / uSpan * 14.0));
+        sea = mix(sea, vec3(0.72, 0.79, 0.84), 1.0 - smoothstep(263.0, 267.0, 100.0 + g.g * 400.0 + (grain - 0.5) * 7.0));
+        land = mix(land, sea, water);
+      }
+    #endif
+    surface = mix(surface, land, uHasGlobe);
+  }
+  #ifdef CLOUDS
+    surface = mix(surface, vec3(0.93), madeClouds(q) * 0.95);
+  #endif
 
-  float rough = clouds(q * 2.6 + uShift);
-  float swirl = clouds(vec3(q.x * 2.0, q.y * 9.0, q.z * 2.0) + uShift);
-  float bands = 0.5 + 0.5 * sin(q.y * 17.0 + swirl * 5.0 + uShift.x);
-  float t = mix(smoothstep(0.38, 0.62, rough), bands * 0.8 + swirl * 0.25, uTraits.x);
-  vec3 surface = mix(uLow, uHigh, t) * (0.8 + 0.4 * clouds(q * 11.0 + uShift));
-  float cap = smoothstep(0.80, 0.88, abs(q.y) + (rough - 0.5) * 0.25);
-  surface = mix(surface, uCap, cap * (1.0 - uTraits.x) * (1.0 - uTraits.y));
-  float cover = smoothstep(0.52, 0.72, clouds(q * vec3(3.0, 5.0, 3.0) + uShift.zxy)) * uTraits.z;
-  surface = mix(surface, vec3(0.92), cover);
-
-  vec3 color = surface * day * uStar * 1.2 + surface * 0.006;
-  float cracks = 1.0 - smoothstep(0.0, 0.05, abs(rough - 0.47));
-  color += vec3(1.0, 0.28, 0.05) * cracks * uTraits.y * 0.8;
-  float rim = pow(1.0 - max(dot(n, normalize(vToEye)), 0.0), 3.0);
-  color += mix(uHigh, vec3(0.5, 0.7, 1.0), 0.5) * rim * uTraits.w * smoothstep(-0.15, 0.4, dot(n, uSunDir)) * 0.7;
+  #ifdef AIR
+    vec3 light = sunThrough(0.0, facing) * day + skyLight(0.0, facing) * 0.85;
+    vec3 color = surface * light * uStar * 1.25 + surface * 0.006 + glow;
+    vec3 through;
+    vec3 added = airlightBall(-vToEye, 0.0, through);
+    color = soften((color * through + added) * uAirGain);
+  #else
+    vec3 color = surface * day * uStar * 1.25 + surface * 0.006 + glow;
+    float rim = pow(1.0 - max(dot(n, normalize(vToEye)), 0.0), 3.0);
+    color += mix(uHigh, vec3(0.5, 0.7, 1.0), 0.5) * rim * uHaze * smoothstep(-0.15, 0.4, facing) * 0.7;
+  #endif
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }
@@ -73,7 +95,9 @@ export const planetVertex = /* glsl */ `
 varying vec3 vNormalF;
 varying vec3 vToEye;
 varying vec3 vLocal;
+varying vec2 vUv;
 void main() {
+  vUv = uv;
   vLocal = position;
   vNormalF = mat3(modelMatrix) * position;
   vToEye = -(modelMatrix * vec4(position, 1.0)).xyz;

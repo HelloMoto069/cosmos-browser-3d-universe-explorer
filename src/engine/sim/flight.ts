@@ -33,7 +33,7 @@ export class Flight {
     this.logSpeed = Math.min(MAX_LOG_SPEED, Math.max(0, value));
   }
 
-  step(t: Traveller, intent: Intent, dt: number): void {
+  step(t: Traveller, intent: Intent, dt: number, limit = MAX_SPEED): void {
     this.setLogSpeed(this.logSpeed + intent.speedDelta);
     this.steer(t, AXIS_Y, -intent.lookX);
     this.steer(t, AXIS_X, -intent.lookY);
@@ -42,7 +42,7 @@ export class Flight {
 
     const target = set(this.target, intent.moveX, intent.moveY, intent.moveZ);
     const push = Math.min(1, length(target));
-    const speed = Math.min(MAX_SPEED, this.cruiseSpeed * (intent.boost ? BOOST : 1)) * push;
+    const speed = Math.min(limit, this.cruiseSpeed * (intent.boost ? BOOST : 1)) * push;
     scale(target, normalize(target, target), speed);
     rotate(target, t.orientation, target);
 
@@ -51,6 +51,8 @@ export class Flight {
     const coast = RESPONSE * (1 - decay);
     const perUnit = 1 / t.frame.metresPerUnit;
     const { position: p, velocity: v } = t;
+    const now = length(v);
+    if (now > limit) scale(v, v, limit / now);
     p.x += (target.x * dt + (v.x - target.x) * coast) * perUnit;
     p.y += (target.y * dt + (v.y - target.y) * coast) * perUnit;
     p.z += (target.z * dt + (v.z - target.z) * coast) * perUnit;

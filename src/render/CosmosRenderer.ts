@@ -8,6 +8,7 @@ import { SolarView } from './SolarView';
 import { StarsView } from './stars/StarsView';
 import { TestSceneView } from './TestSceneView';
 import { TestStarsView } from './TestStarsView';
+import { GroundLayer } from './terrain/GroundLayer';
 import type { DisplayOptions } from './view';
 
 const FOV = 60;
@@ -39,6 +40,7 @@ export class CosmosRenderer {
   /** Null until the star file has loaded. */
   private stars: StarsView | null = null;
   private readonly deep: DeepSpaceView | null;
+  private readonly ground: GroundLayer | null;
   private readonly labels: LabelLayer | null;
   private faintest = 6.5;
   private readonly gl: WebGLRenderer;
@@ -54,6 +56,7 @@ export class CosmosRenderer {
     this.labels = engine.solar ? new LabelLayer(gl.domElement.parentElement ?? document.body) : null;
     this.solar = engine.solar ? new SolarView(gl, this.main, engine.solar, this.resources, detail) : null;
     this.deep = engine.deep ? new DeepSpaceView(this.background, this.main, engine, this.resources, detail) : null;
+    this.ground = engine.solar ? new GroundLayer(this.main, engine, this.resources, detail) : null;
     this.test = engine.test ? new TestSceneView(this.main, engine.test.objects, this.resources) : null;
   }
 
@@ -102,6 +105,13 @@ export class CosmosRenderer {
     if (!this.stars && engine.catalog) this.stars = new StarsView(background, main, engine.catalog, resources);
     this.stars?.update(engine, solar.view, faintest, options.constellations, gl.getPixelRatio());
     this.deep?.update(gl, engine, solar.view, options, seconds);
+    this.ground?.update(
+      engine,
+      solar.textures,
+      (id) => solar.bodies.sky(id) ?? this.deep?.planets.sky(id) ?? null,
+      size.focal * gl.getPixelRatio(),
+      seconds,
+    );
     const markers = [
       ...solar.markers(faintest),
       ...(this.stars?.markers(engine, solar.view, faintest) ?? []),
@@ -121,12 +131,15 @@ export class CosmosRenderer {
       gpuBytes:
         this.resources.bytes +
         (this.solar?.textures.bytes ?? 0) +
+        (this.ground?.bytes ?? 0) +
+        (this.deep?.planets.bytes ?? 0) +
         domElement.width * domElement.height * (8 * samples + 4),
     };
   }
 
   dispose(): void {
     this.solar?.dispose();
+    this.ground?.dispose();
     this.labels?.dispose();
     this.deep?.dispose();
     this.resources.dispose();

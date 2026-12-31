@@ -13,7 +13,7 @@ import { addScaled, copy, length, scale, set, sub, vec3, type Vec3d } from './ve
 
 const probe = vec3();
 
-export type FrameKind = 'universe' | 'galaxy' | 'system' | 'planet';
+export type FrameKind = 'universe' | 'galaxy' | 'system' | 'planet' | 'ground';
 
 export interface FrameOptions {
   id: string;

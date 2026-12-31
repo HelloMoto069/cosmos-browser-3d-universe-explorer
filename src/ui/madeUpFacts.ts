@@ -3,6 +3,7 @@ import type { Engine } from '../engine/Engine';
 import { LIGHT_YEAR, PARSEC } from '../engine/core/units';
 import { SUN_RADIUS_PC } from '../engine/procgen/galaxySpec';
 import type { PlanetType } from '../engine/procgen/planets';
+import { planetWorld, type World } from '../engine/terrain/surface';
 import { formatDays, formatNumber } from './format';
 
 const LY_PER_PC = PARSEC / LIGHT_YEAR;
@@ -28,6 +29,17 @@ export interface MadeUpFacts {
   sources: [string, string][];
 }
 
+function surfaceOf({ spec, ground }: World): string {
+  if (ground === 'none') return 'None, only gas and haze';
+  if (spec.sea === null) return 'Dry ground';
+  return spec.climate.equator > 700 ? 'Rock and seas of lava' : 'Land and sea';
+}
+function airOf({ air, ground }: World): string {
+  if (ground === 'none') return 'Deep';
+  if (!air) return 'None';
+  return air.clouds ? 'Thick, with clouds' : 'Thin and dusty';
+}
+
 const kelvin = (k: number): string => `${formatNumber(Math.round(k / 100) * 100)} K`;
 const suns = (v: number): string => `${Number(v.toPrecision(2)).toLocaleString('en-GB')} × the Sun`;
 const earths = (v: number): string => `${Number(v.toPrecision(2)).toLocaleString('en-GB')} × Earth`;
@@ -40,7 +52,8 @@ export function madeUpFacts(engine: Engine, id: string): MadeUpFacts | null {
   const planet = engine.planet(id);
   if (planet) {
     const { plan, star } = planet;
-    const notes = ['This planet is generated from a seed. It is not a known planet.', 'Its surface is a simple pattern until Phase 5.'];
+    const world = planetWorld(planet);
+    const notes = ['This planet is generated from a seed. It is not a known planet.', 'Its ground, seas, clouds and sky are generated too.'];
     if (star.index !== null) notes.unshift(`${star.name} is a real star. Its planets here are not.`);
     return {
       name: planet.name,
@@ -49,6 +62,9 @@ export function madeUpFacts(engine: Engine, id: string): MadeUpFacts | null {
       generated: [
         ['Radius', earths(plan.radius)],
         ['Mass', earths(plan.mass)],
+        ['Gravity', `${Number((plan.mass / plan.radius ** 2).toPrecision(2))} × Earth`],
+        ['Surface', surfaceOf(world)],
+        ['Air', airOf(world)],
         ['Distance from star', `${formatNumber(plan.semiMajorAxis)} AU`],
         ['Year', formatDays(planet.period)],
         ['Day', formatDays(plan.day / 24)],

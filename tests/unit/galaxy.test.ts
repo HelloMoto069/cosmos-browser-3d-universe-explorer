@@ -47,8 +47,9 @@ describe('arithmetic that is the same everywhere', () => {
   });
 
   it('is the only kind used for generation', () => {
-    for (const file of ['galaxyField', 'galaxyMap', 'galaxyModel', 'galaxySpec', 'planets', 'starCells']) {
-      const text = readFileSync(`src/engine/procgen/${file}.ts`, 'utf8').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+    const files = ['galaxyField', 'galaxyMap', 'galaxyModel', 'galaxySpec', 'planets', 'starCells'].map((f) => `procgen/${f}`);
+    for (const file of [...files, ...['noise', 'heightField', 'patch', 'globe', 'surface'].map((f) => `terrain/${f}`)]) {
+      const text = readFileSync(`src/engine/${file}.ts`, 'utf8').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
       expect(text, file).not.toMatch(/Math\.(sin|cos|tan|exp|log\w*|pow|atan2?|asin|acos|sinh|cosh|tanh|cbrt|hypot)\b/);
       // Powers are exact only for whole numbers, as in 2 ** depth or CELL ** 3.
       expect(text.replace(/\b2 \*\* |[A-Z_]{3,} \*\* \d|\((?:0, )?Math\.abs\(d\) - 1\) \*\* 2|steps \*\* 3/g, ''), file).not.toContain('**');

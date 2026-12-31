@@ -26,6 +26,8 @@ import {
 } from './shaders/body.glsl';
 import { StarGlow } from './stars/glow';
 import { isTextureId, textureInfo, type TextureId, type TextureStore } from './TextureStore';
+import { Sky } from './terrain/Sky';
+import { bodyWorld, type World } from '../engine/terrain/surface';
 import type { BodyView, FrameView } from './view';
 
 /** On-screen radius, in pixels, at which a body gets its mesh and map. */
@@ -43,7 +45,12 @@ interface Item {
   mesh: Mesh<BufferGeometry, ShaderMaterial>;
   maps: { uniform: string; id: TextureId; flag: string }[];
   smallFor: number;
+  world: World | null;
+  sky: Sky | null;
 }
+
+/** On-screen radius, in pixels, at which a world gets its air. */
+const AIR_AT = 4;
 
 const NORTH = { x: 0, y: 1, z: 0 };
 
@@ -55,10 +62,16 @@ export class BodiesView {
   private readonly glow: StarGlow;
   private readonly textures: TextureStore;
   private readonly maxWidth: number;
+  private readonly scene: Scene;
+  private readonly resources: ResourceTracker;
+  private readonly detail: 'low' | 'high';
   private readonly toSun = vec3();
   private readonly pole = vec3();
 
-  constructor(scene: Scene, bodies: Body[], textures: TextureStore, resources: ResourceTracker, maxWidth: number) {
+  constructor(scene: Scene, bodies: Body[], textures: TextureStore, resources: ResourceTracker, maxWidth: number, detail: 'low' | 'high') {
+    this.scene = scene;
+    this.resources = resources;
+    this.detail = detail;
     const own = <T extends BufferGeometry>(g: T): T => resources.add(g, geometryBytes(g));
     this.textures = textures;
     this.maxWidth = maxWidth;
@@ -105,7 +118,7 @@ export class BodiesView {
       mesh.scale.set(x, y, z);
       mesh.visible = false;
       scene.add(mesh);
-      return { body, mesh, maps, smallFor: Infinity };
+      return { body, mesh, maps, smallFor: Infinity, world: null, sky: null };
     });
 
     const ringGeometry = own(new RingGeometry(innerKm * 1e3, outerKm * 1e3, 256, 1));
@@ -151,11 +164,15 @@ export class BodiesView {
     item.smallFor = size > RELEASE_AT ? 0 : item.smallFor + seconds;
     // The next stop on a journey starts loading straight away.
     const wanted = size > SHOW_AT || (engine.targetId === body.id && item.smallFor < KEEP_SECONDS);
+    const ground = engine.ground?.host === body && engine.terrain?.ready;
     mesh.visible = size > SHOW_AT;
     if (wanted || engine.targetId === body.id) this.applyMaps(item, v.pixelRadius);
     else if (item.smallFor > KEEP_SECONDS) this.releaseMaps(item);
     if (body.id === 'saturn') this.rings.visible = mesh.visible;
-    if (!mesh.visible) return;
+    if (!mesh.visible) {
+      item.sky?.hide();
+      return;
+    }
 
     mesh.geometry = v.pixelRadius > 60 ? this.fine : this.coarse;
     mesh.position.set(v.relative.x, v.relative.y, v.relative.z);
@@ -164,6 +181,10 @@ export class BodiesView {
     const { uniforms } = mesh.material;
     const s = normalize(this.toSun, sub(this.toSun, sun.relative, v.relative));
     (uniforms.uSunDir!.value as Vector3).set(s.x, s.y, s.z);
+    if (v.pixelRadius > AIR_AT) this.giveAir(item, engine);
+    item.sky?.update(v.relative, rotate(this.pole, q, NORTH), s, [body.radii.x, body.radii.y, body.radii.z], sun.body.radius / sun.distance);
+    // The real ground has taken over.
+    if (ground) mesh.visible = false;
     if (body.id !== 'saturn') return;
 
     const n = rotate(this.pole, q, NORTH);
@@ -175,6 +196,26 @@ export class BodiesView {
     (ring.uRingNormal!.value as Vector3).set(n.x, n.y, n.z);
     ring.uRing!.value = uniforms.uRing!.value;
     ring.uHasMap!.value = uniforms.uHasRing!.value;
+  }
+
+  /** The air of a body, once it has been close enough to need it. */
+  sky(id: string): Sky | null {
+    return this.items.find((i) => i.body.id === id)?.sky ?? null;
+  }
+
+  private giveAir(item: Item, engine: Engine): void {
+    const { body, mesh } = item;
+    if (item.sky || item.world) return;
+    item.world = bodyWorld(body, engine.seed);
+    const air = item.world?.air;
+    if (!air) return;
+    item.sky = new Sky(this.scene, this.resources, air, body.radius, [1, 1, 1], this.detail);
+    const deck = air.clouds?.source === 'deck' ? air.clouds.height : 0;
+    mesh.scale.addScalar(deck);
+    const { material } = mesh;
+    Object.assign(material.uniforms, item.sky.model.uniforms, { uBase: { value: deck } });
+    material.defines = { ...material.defines, AIR: '', AIR_STEPS: this.detail === 'high' ? 7 : 4 };
+    material.needsUpdate = true;
   }
 
   private applyMaps(item: Item, pixelRadius: number): void {

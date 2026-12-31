@@ -20,6 +20,8 @@ export function Hud({ engine }: { engine: Engine }) {
   if (!hud) return null;
   const [speed, speedUnit] = formatSpeed(hud.speed);
   const [cruise, cruiseUnit] = formatSpeed(10 ** hud.logSpeed);
+  const { terrain } = hud;
+  const above = hud.height !== null && terrain?.name === hud.targetName ? formatDistance(hud.height) : null;
   const [distance, distanceUnit] = hud.distance === null ? ['Unknown', ''] : formatDistance(hud.distance);
 
   return (
@@ -29,6 +31,7 @@ export function Hud({ engine }: { engine: Engine }) {
           Floating origin off. 32-bit positions can only move in {formatStep(hud.step32)} steps here.
         </p>
       )}
+      <GroundStatus />
       <dl className="readouts">
         <div>
           <dt>Target</dt>
@@ -37,12 +40,21 @@ export function Hud({ engine }: { engine: Engine }) {
             {engine.test && <span className="tag">Test object</span>}
           </dd>
         </div>
-        <div>
-          <dt>Distance</dt>
-          <dd data-testid="distance">
-            {distance} <small>{distanceUnit}</small>
-          </dd>
-        </div>
+        {above ? (
+          <div>
+            <dt>{terrain!.solid ? 'Above ground' : 'Above lowest point'}</dt>
+            <dd data-testid="height">
+              {above[0]} <small>{above[1]}</small>
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Distance</dt>
+            <dd data-testid="distance">
+              {distance} <small>{distanceUnit}</small>
+            </dd>
+          </div>
+        )}
         <div className="speed">
           <dt>Speed</dt>
           <dd data-testid="speed">
@@ -65,6 +77,23 @@ export function Hud({ engine }: { engine: Engine }) {
         </output>
       </div>
     </footer>
+  );
+}
+
+/** Says so when the ground cannot be shown, or there is none. */
+function GroundStatus() {
+  const text = useUi(({ hud }) => {
+    const t = hud?.terrain;
+    if (!t) return null;
+    if (t.state === 'failed') return `The ground of ${t.name} could not be loaded, so it stays a smooth ball.`;
+    if (t.solid && t.state === 'loading') return `Loading the ground of ${t.name}…`;
+    if (!t.solid && hud.height !== null && hud.height < 50) return `${t.name} has no ground. This is as deep as you can go.`;
+    return null;
+  });
+  return text && (
+    <p className="status" role="status">
+      {text}
+    </p>
   );
 }
 

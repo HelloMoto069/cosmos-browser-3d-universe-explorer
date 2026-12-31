@@ -1,6 +1,7 @@
 import { length } from '../engine/core/vec3d';
 import { SOLAR_SYSTEM } from '../engine/sim/bodyData';
 import type { Body } from '../engine/solarSystem';
+import { bodyWorld, gridInfo, isGridId } from '../engine/terrain/surface';
 import { isTextureId, textureInfo } from '../render/TextureStore';
 import { formatDays, formatDistance, formatNumber } from './format';
 
@@ -31,6 +32,22 @@ export function factsFor(body: Body): [string, string][] {
   return facts;
 }
 
+/** The parts of a world that are made up, so nobody takes them for measurements. */
+export function generatedParts(body: Body): [string, string][] {
+  const { air, ground } = bodyWorld(body, 0)!;
+  const rows: [string, string][] = [];
+  if (ground === 'none') return [['Haze', 'A likeness. There is no ground below']];
+  rows.push(['Ground', GROUND[ground]]);
+  if (body.id === 'earth') rows.push(['Sky', 'Published values, simplified'], ['Clouds', 'Real map, made-up detail']);
+  else if (air) rows.push(['Sky', 'A likeness, tuned by eye']);
+  return rows;
+}
+const GROUND = {
+  measured: 'Real heights, made-up detail',
+  mapped: 'Made-up heights under the real map',
+  made: 'All made up',
+};
+
 const article = (b: Body): string => (b.kind === 'star' ? `the ${b.name}` : b.name);
 
 /** Plain notes on what is real and what is not, for this body. */
@@ -41,6 +58,12 @@ export function notesFor(body: Body): string[] {
   else if (textureInfo(id).credit === 'sss') {
     notes.push('Surface map by Solar System Scope, based on NASA data and touched up by its artists.');
   } else notes.push('Surface map by the US Geological Survey.');
+  if (isGridId(id)) {
+    const km = (2 * Math.PI * body.radius) / 1e3 / gridInfo(id).width;
+    notes.push(`Real heights every ${formatNumber(km)} km. Anything smaller is generated, and sharp peaks come out lower than they are.`);
+    if (id === 'moon') notes.push('Heights come from the LOLA instrument on Lunar Reconnaissance Orbiter, prepared by the US Geological Survey.');
+  } else if (id === 'venus') notes.push('The map shows cloud tops. The ground below is generated.');
+  else if (body.kind !== 'star' && bodyWorld(body, 0)!.ground === 'mapped') notes.push('Hills and craters up close are generated, not measured.');
   if (id === 'triton') notes.push('Black areas have never been photographed.');
   if (['titan', 'europa', 'callisto', 'enceladus', 'tethys', 'dione', 'rhea', 'iapetus', 'phobos'].includes(id)) {
     notes.push('The map is greyscale, so true colours are not shown.');
@@ -55,6 +78,11 @@ export function notesFor(body: Body): string[] {
   }
   return notes;
 }
+
+const HEIGHTS: Record<string, string> = {
+  mars: 'https://astrogeology.usgs.gov/search/map/mars_mgs_mola_dem_463m',
+  mercury: 'https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m',
+};
 
 export function sourcesFor(body: Body): [string, string][] {
   const s = SOLAR_SYSTEM.sources;
@@ -72,6 +100,8 @@ export function sourcesFor(body: Body): [string, string][] {
         : ['Map: USGS Astrogeology', textureInfo(body.id).url],
     );
   }
+  if (body.id === 'earth') list.push(['Heights: ETOPO1 and GMTED2010, Terrain Tiles', 'https://registry.opendata.aws/terrain-tiles/']);
+  else if (HEIGHTS[body.id]) list.push(['Heights: USGS Astrogeology', HEIGHTS[body.id]!]);
   if (body.id === 'saturn') list.push(['Rings: Cassini mission', s.rings]);
   return list;
 }

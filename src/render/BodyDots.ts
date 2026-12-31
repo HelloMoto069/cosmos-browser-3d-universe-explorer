@@ -35,11 +35,13 @@ export class BodyDots {
     scene.add(points);
   }
 
-  update(view: FrameView, pixelRatio: number): void {
+  /** `daylight`, 0 to 1, is how much of the stars the sky hides. The dots stay faintly visible. */
+  update(view: FrameView, pixelRatio: number, daylight = 0): void {
+    const shown = 1 - 0.8 * daylight;
     this.material.uniforms.uSize!.value = 4 * pixelRatio;
     view.bodies.forEach((v, i) => {
       this.at.setXYZ(i, v.relative.x, v.relative.y, v.relative.z);
-      this.tone.setW(i, v.body.kind === 'star' ? 0 : (1 - smoothstep(1.5, 4, v.pixelRadius)) * v.separation);
+      this.tone.setW(i, v.body.kind === 'star' ? 0 : (1 - smoothstep(1.5, 4, v.pixelRadius)) * v.separation * shown);
     });
     this.at.needsUpdate = true;
     this.tone.needsUpdate = true;

@@ -3,7 +3,7 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**Status:** Phases 1 to 4 are built. Phase 5 waits for your go-ahead.
+**Status:** Phases 1 to 5 are built. Phase 6 waits for your go-ahead.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
@@ -150,3 +150,10 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - Generated stars are kept below magnitude 8 as seen from the Sun, and at least 25 parsecs away.
 - Work runs on two background threads, so that slow pictures do not hold up the stars.
 - There is no general `ChunkManager` yet. Each band of star brightness reloads as a whole when the camera leaves its box. Phase 5 needs a finer one for terrain.
+
+## Changes from the plan in Phase 5
+- Terrain detail follows distance, and each square blends into its coarser neighbour. This replaces a split by on-screen error.
+- The ocean is part of the ground squares. There is no separate `OceanView`.
+- Clouds are one flat layer drawn with the sky. They do not swirl or cast shadows from mountains.
+- The camera stays a little higher until fine ground has loaded, so coarse squares cannot cover it.
+- Heights come from grids of 5 to 10 km. The ground is not shown for a world whose height file fails; it stays a smooth ball and the app says so.

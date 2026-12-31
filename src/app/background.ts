@@ -38,9 +38,30 @@ function startWorker(): (request: Request) => Promise<unknown> {
     });
 }
 
-/** Two background threads: slow pictures must not hold up the stars. */
+const cores = navigator.hardwareConcurrency || 4;
+/** Threads that make ground. Phones get one. */
+const GROUND_THREADS = window.matchMedia('(pointer: coarse)').matches || cores < 4 ? 1 : 2;
+
+/** Shares ground patches between threads. Height maps go to all of them. */
+function groundWorkers(): (request: Request) => Promise<unknown> {
+  const threads = Array.from({ length: GROUND_THREADS }, () => ({ run: lazyWorker(), busy: 0 }));
+  return async (request) => {
+    if (request.type === 'grid') return (await Promise.all(threads.map((t) => t.run(request))))[0];
+    const thread = threads.reduce((a, b) => (b.busy < a.busy ? b : a));
+    thread.busy++;
+    try {
+      return await thread.run(request);
+    } finally {
+      thread.busy--;
+    }
+  };
+}
+
+/** Separate background threads: slow pictures must not hold up the stars, nor stars the ground. */
 export function workerGenerate(): Generate {
   const places = lazyWorker();
   const pictures = lazyWorker();
-  return (request) => (request.type === 'map' || request.type === 'clouds' ? pictures : places)(request) as never;
+  const ground = groundWorkers();
+  const by = { stars: places, galaxies: places, map: pictures, clouds: pictures, globe: pictures, grid: ground, patch: ground };
+  return (request) => by[request.type](request) as never;
 }

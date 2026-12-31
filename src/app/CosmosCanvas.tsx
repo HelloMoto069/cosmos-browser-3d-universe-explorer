@@ -59,6 +59,8 @@ function Loop({ engine }: { engine: Engine }) {
     if (!r) return;
     // Resizing clears the canvas, so it has to happen before drawing or the frame shows black.
     if (adaptive.sample(delta)) setDpr(BASE_DPR * adaptive.scale);
+    // Ground detail drops along with the resolution.
+    if (engine.terrain) engine.terrain.quality = 0.55 + 0.45 * adaptive.scale;
     engine.update(delta);
     r.render(state.size.width, state.size.height, useUi.getState(), delta);
 

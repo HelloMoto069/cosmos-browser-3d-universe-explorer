@@ -1,3 +1,5 @@
+import { airPars } from './air.glsl';
+
 /** Planets and moons. Everything is relative to the camera, along the camera frame's axes. */
 export const bodyVertex = /* glsl */ `
 #include <common>
@@ -23,6 +25,11 @@ void main() {
 export const bodyFragment = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>
+#ifdef AIR
+${airPars}
+/** Height of what the map shows, such as cloud tops. */
+uniform float uBase;
+#endif
 uniform sampler2D uMap;
 uniform vec3 uColor;
 /** 0 until the map has loaded. */
@@ -52,6 +59,11 @@ void main() {
   float facing = dot(n, uSunDir);
   float day = max(facing, 0.0);
   vec3 surface = mix(uColor, texture2D(uMap, vUv).rgb, uHasMap);
+  #ifdef AIR
+    vec3 light = sunThrough(uBase, facing) * day + skyLight(uBase, facing) * 0.85;
+  #else
+    vec3 light = vec3(day);
+  #endif
 
   #ifdef EARTH
     vec3 night = texture2D(uNight, vUv).rgb;
@@ -60,13 +72,13 @@ void main() {
     float water = smoothstep(0.02, 0.10, surface.b - max(surface.r, surface.g)) * uHasMap;
     vec3 halfway = normalize(uSunDir + normalize(vToEye));
     float glint = pow(max(dot(n, halfway), 0.0), 90.0) * water * (1.0 - cloud);
-    vec3 color = mix(surface, vec3(0.92), cloud * 0.9) * day + glint * 0.35 * day;
+    vec3 color = mix(surface, vec3(0.92), cloud * 0.9) * light + glint * 0.35 * light;
     // City lights fade in through twilight. The map's faint blue base is removed.
     float dark = 1.0 - smoothstep(-0.12, 0.04, facing);
     vec3 lights = max(night - vec3(0.02, 0.022, 0.05), 0.0) * vec3(1.0, 0.86, 0.62);
     color += lights * 3.0 * dark * (1.0 - 0.8 * cloud) * uHasExtras;
   #else
-    vec3 color = surface * day;
+    vec3 color = surface * light;
   #endif
 
   #ifdef RINGED
@@ -79,7 +91,13 @@ void main() {
     color *= 1.0 - 0.85 * cover * step(0.0, along) * step(0.0, u) * step(u, 1.0);
   #endif
 
-  gl_FragColor = vec4(color * 1.25 + surface * 0.006, 1.0);
+  color = color * 1.25 + surface * 0.006;
+  #ifdef AIR
+    vec3 through;
+    vec3 added = airlightBall(-vToEye, uBase, through);
+    color = soften((color * through + added) * uAirGain);
+  #endif
+  gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }
 `;

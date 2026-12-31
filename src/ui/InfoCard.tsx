@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
 import { starIndex } from '../engine/stars/starSystems';
 import { isTextureId } from '../render/TextureStore';
-import { describe, factsFor, notesFor, sourcesFor } from './facts';
+import { describe, factsFor, generatedParts, notesFor, sourcesFor } from './facts';
 import { madeUpFacts, PLANET_NAMES } from './madeUpFacts';
 import { STAR_SOURCES, starFacts } from './starFacts';
 import { useUi } from './store';
@@ -60,6 +60,14 @@ export function InfoCard({ engine }: { engine: Engine }) {
         {!isTextureId(body.id) && <span className="tag">Placeholder surface</span>}
       </p>
       <Rows rows={factsFor(body)} />
+      {body.kind !== 'star' && (
+        <>
+          <p className="tags">
+            <span className="tag">Procedural</span>
+          </p>
+          <Rows rows={generatedParts(body)} />
+        </>
+      )}
     </Card>
   );
 }
@@ -101,6 +109,7 @@ function Card({ engine, name, subtitle, notes, sources, children }: CardProps) {
   const open = useUi((s) => s.infoOpen);
   const toggle = useUi((s) => s.toggleInfo);
   const travelling = useUi((s) => s.hud?.travelling ?? false);
+  const id = useUi((s) => s.hud?.targetId);
   const reachable = useUi((s) => s.hud?.distance !== null);
   return (
     <section className="info" aria-label="Selected object">
@@ -110,9 +119,16 @@ function Card({ engine, name, subtitle, notes, sources, children }: CardProps) {
           <span>{subtitle}</span>
         </button>
         {reachable ? (
-          <button type="button" className="action" disabled={travelling} onClick={() => engine.dispatch({ type: 'goTo' })}>
-            {travelling ? 'Travelling…' : 'Go to'}
-          </button>
+          <div className="actions">
+            <button type="button" className="action" disabled={travelling} onClick={() => engine.dispatch({ type: 'goTo' })}>
+              {travelling ? 'Travelling…' : 'Go to'}
+            </button>
+            {id && engine.canDescend(id) && !travelling && (
+              <button type="button" className="action" title="Fly down to the ground" onClick={() => engine.dispatch({ type: 'descend' })}>
+                Descend
+              </button>
+            )}
+          </div>
         ) : (
           <button type="button" className="action" onClick={() => engine.dispatch({ type: 'lookAt' })}>
             Look at

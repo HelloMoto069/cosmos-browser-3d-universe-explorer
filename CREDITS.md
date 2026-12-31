@@ -59,6 +59,24 @@ Terms are as stated on each map's page.
 ### No map
 Deimos, Mimas, Miranda, Ariel, Umbriel, Titania and Oberon use a plain grey placeholder, marked as such in the app.
 
+## Heights
+Made by `npm run heights` into `public/data/heights`. **Changes made:** averaged down to grids of 4096×2048 (Earth) and 2048×1024 cells, rounded, and compressed. Smaller detail in the app is generated.
+
+| File | Source | Terms |
+|---|---|---|
+| `earth.bin` | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 5. Global ETOPO1 terrain data: U.S. National Oceanic and Atmospheric Administration. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey | Attribution as given here |
+| `mars.bin` | [MGS MOLA elevation model, 463 m](https://astrogeology.usgs.gov/search/map/mars_mgs_mola_dem_463m), USGS Astrogeology | CC0 (public domain) |
+| `mercury.bin` | [MESSENGER elevation model, 665 m, version 2](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m), USGS Astrogeology | No access constraints, cite authors |
+| `moon.bin` | LRO LOLA elevation model, 118 m, March 2014 (`Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif`), NASA and USGS Astrogeology | Published by US government agencies. **Its own terms page was not checked** |
+
+## Air
+| World | Values |
+|---|---|
+| Earth | From [Hillaire's published code](https://github.com/sebh/UnrealEngineSkyAtmosphere) (2020), which follows [Bruneton](https://github.com/ebruneton/precomputed_atmospheric_scattering) (2017). Numbers only, no code |
+| Mars, Venus | Scale heights from NASA's [Mars](https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html) and [Venus](https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html) fact sheets. Dust, haze and colour are tuned by eye |
+| Titan, Jupiter, Saturn, Uranus, Neptune | Scale heights from memory. The rest is tuned by eye |
+| Generated planets | Made up |
+
 ## Stars
 | Files | Source | Terms |
 |---|---|---|

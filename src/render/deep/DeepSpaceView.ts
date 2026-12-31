@@ -28,7 +28,7 @@ export class DeepSpaceView {
   private readonly sprites: GalaxySprites;
   private readonly stars: MadeUpStars;
   private readonly spheres: StarBodies;
-  private readonly planets: PlanetSystems;
+  readonly planets: PlanetSystems;
   private readonly deep: DeepSpace;
   /** The camera, in parsecs from the current galaxy's centre and megaparsecs from the Milky Way's. */
   private readonly eye = vec3();
@@ -46,7 +46,7 @@ export class DeepSpaceView {
     this.sprites = new GalaxySprites(background, resources, this.deep.milkyWay);
     this.stars = new MadeUpStars(background, resources);
     this.spheres = new StarBodies(main, resources);
-    this.planets = new PlanetSystems(main, resources);
+    this.planets = new PlanetSystems(main, resources, detail);
   }
 
   update(gl: WebGLRenderer, engine: Engine, view: FrameView, options: DisplayOptions, seconds: number): void {

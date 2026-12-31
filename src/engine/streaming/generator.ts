@@ -4,19 +4,31 @@ import { drawClouds, drawGalaxyMap } from '../procgen/galaxyMap';
 import { GalaxyModel } from '../procgen/galaxyModel';
 import type { GalaxySpec } from '../procgen/galaxySpec';
 import { StarCells, type BandStars } from '../procgen/starCells';
+import type { PatchKey } from '../terrain/cubeSphere';
+import { drawGlobe } from '../terrain/globe';
+import { decodeGrid, HeightField, HeightGrid, type GridData } from '../terrain/heightField';
+import { buildPatch, patchBuffers, type PatchData } from '../terrain/patch';
+import type { GridId, SurfaceSpec } from '../terrain/surface';
 
 /** Work that may run in a background thread. Requests and answers are plain data. */
 export type Request =
   | { type: 'stars'; spec: GalaxySpec; band: number; at: Vec3d; limit: number }
   | { type: 'map'; spec: GalaxySpec }
   | { type: 'clouds'; seed: number }
-  | { type: 'galaxies'; seed: number; at: Vec3d };
+  | { type: 'galaxies'; seed: number; at: Vec3d }
+  /** Real heights. Every thread that makes patches needs them first. */
+  | { type: 'grid'; id: GridId; planes: Uint8Array<ArrayBuffer> }
+  | { type: 'patch'; spec: SurfaceSpec; key: PatchKey; cells: number }
+  | { type: 'globe'; spec: SurfaceSpec; width: number };
 
 export interface Answers {
   stars: BandStars;
   map: Uint8Array<ArrayBuffer>;
   clouds: Uint8Array<ArrayBuffer>;
   galaxies: GalaxyEntry[];
+  grid: GridData;
+  patch: PatchData;
+  globe: Uint8Array<ArrayBuffer>;
 }
 
 /** Sends a request and later gets its answer. */
@@ -25,6 +37,8 @@ export type Generate = <T extends Request['type']>(request: Extract<Request, { t
 /** Does the work. Keeps recent galaxies, so nearby requests reuse their cells. */
 export class Generator {
   private readonly cells = new Map<string, StarCells>();
+  private grid: { id: GridId; grid: HeightGrid } | null = null;
+  private field: HeightField | null = null;
 
   run(request: Request): Answers[Request['type']] {
     switch (request.type) {
@@ -36,7 +50,25 @@ export class Generator {
         return drawClouds(request.seed);
       case 'galaxies':
         return galaxiesAround(request.seed, request.at);
+      case 'grid': {
+        const data = decodeGrid(request.id, request.planes);
+        this.grid = { id: request.id, grid: new HeightGrid(request.id, data) };
+        this.field = null;
+        // This thread keeps its own copy.
+        return { heights: data.heights.slice(), rough: data.rough.slice() };
+      }
+      case 'patch':
+        return buildPatch(this.fieldOf(request.spec), request.key, request.cells);
+      case 'globe':
+        return drawGlobe(request.spec, request.width);
     }
+  }
+
+  private fieldOf(spec: SurfaceSpec): HeightField {
+    if (this.field?.spec.key === spec.key && this.field.spec.seed === spec.seed) return this.field;
+    const grid = spec.grid && this.grid?.id === spec.grid ? this.grid.grid : null;
+    this.field = new HeightField(spec, grid);
+    return this.field;
   }
 
   private cellsOf(spec: GalaxySpec): StarCells {
@@ -62,5 +94,7 @@ export function inlineGenerate(): Generate {
 export function buffersOf(answer: Answers[Request['type']]): ArrayBuffer[] {
   if (ArrayBuffer.isView(answer)) return [answer.buffer];
   if (Array.isArray(answer)) return [];
+  if ('rough' in answer) return [answer.heights.buffer, answer.rough.buffer];
+  if ('morph' in answer) return patchBuffers(answer);
   return [answer.positions, answer.magnitude, answer.colorIndex, answer.ids, answer.cells].map((a) => a.buffer);
 }

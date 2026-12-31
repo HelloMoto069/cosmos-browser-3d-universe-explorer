@@ -1,5 +1,5 @@
 import type { Traveller } from '../core/frames';
-import { copyQuat, lookRotation, normalizeQuat, quat, setQuat, type Quatd } from '../core/quatd';
+import { copyQuat, lookRotation, quat, slerp } from '../core/quatd';
 import { addScaled, cross, dot, length, normalize, scale, set, vec3, type Vec3d } from '../core/vec3d';
 
 const UP: Vec3d = { x: 0, y: 1, z: 0 };
@@ -9,18 +9,6 @@ const smooth = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * x * (x * (x * 6 - 15) + 10);
 };
-
-function slerp(out: Quatd, a: Quatd, b: Quatd, t: number): Quatd {
-  let c = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
-  const sign = c < 0 ? -1 : 1;
-  c = Math.min(1, Math.abs(c));
-  const angle = Math.acos(c);
-  const s = Math.sin(angle);
-  const u = s < 1e-6 ? 1 - t : Math.sin((1 - t) * angle) / s;
-  const v = (s < 1e-6 ? t : Math.sin(t * angle) / s) * sign;
-  setQuat(out, a.x * u + b.x * v, a.y * u + b.y * v, a.z * u + b.z * v, a.w * u + b.w * v);
-  return normalizeQuat(out, out);
-}
 
 /**
  * Where to stop: slightly above and to one side of the line to the Sun, so the body shows mostly

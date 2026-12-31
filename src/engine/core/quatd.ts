@@ -93,3 +93,16 @@ export function fromUnitVectors(out: Quatd, a: Vec3d, b: Vec3d): Quatd {
   const c = cross(vec3(), a, b);
   return normalizeQuat(out, setQuat(out, c.x, c.y, c.z, w));
 }
+
+/** Turns from `a` (t = 0) to `b` (t = 1) the short way round. */
+export function slerp(out: Quatd, a: Quatd, b: Quatd, t: number): Quatd {
+  let c = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+  const sign = c < 0 ? -1 : 1;
+  c = Math.min(1, Math.abs(c));
+  const angle = Math.acos(c);
+  const s = Math.sin(angle);
+  const u = s < 1e-6 ? 1 - t : Math.sin((1 - t) * angle) / s;
+  const v = (s < 1e-6 ? t : Math.sin(t * angle) / s) * sign;
+  setQuat(out, a.x * u + b.x * v, a.y * u + b.y * v, a.z * u + b.z * v, a.w * u + b.w * v);
+  return normalizeQuat(out, out);
+}

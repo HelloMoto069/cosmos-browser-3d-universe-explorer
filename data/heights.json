@@ -1,0 +1,26 @@
+{
+ "earth": {
+  "width": 4096,
+  "step": 4,
+  "min": -10436,
+  "max": 6524
+ },
+ "moon": {
+  "width": 2048,
+  "step": 4,
+  "min": -8820,
+  "max": 10568
+ },
+ "mars": {
+  "width": 2048,
+  "step": 4,
+  "min": -8124,
+  "max": 21144
+ },
+ "mercury": {
+  "width": 2048,
+  "step": 4,
+  "min": -5356,
+  "max": 4432
+ }
+}
