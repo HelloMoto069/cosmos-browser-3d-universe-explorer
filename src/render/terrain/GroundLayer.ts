@@ -60,7 +60,7 @@ export class GroundLayer {
   }
 
   /** `skyOf` finds the air already drawn around a world. Run after the worlds have been placed. */
-  update(engine: Engine, textures: TextureStore, skyOf: (id: string) => Sky | null, focal: number, seconds: number): void {
+  update(engine: Engine, textures: TextureStore, skyOf: (id: string) => Sky | null, focal: number, seconds: number, light: readonly [number, number, number]): void {
     const { terrain, ground, camera, solar } = engine;
     const sky = ground ? skyOf(ground.host.id) : null;
     this.veil.material.uniforms.uVeil!.value = sky?.model.veil ?? 0;
@@ -80,6 +80,7 @@ export class GroundLayer {
       const star = planet ? starTint(planet.star.estimate.color) : ([1, 1, 1] as const);
       this.view = new TerrainView(this.scene, terrain, textures.blank, { look, sky, star, color: '#8a8a8a', detail: this.detail, noise: this.noise });
     }
+    if (!planet) this.view.light.set(...light);
     const from = planet ? planet.star : solar!.sun;
     cameraRelative(this.toStar, from.frame, from.position, camera.frame, camera.position);
     cameraRelative(this.toWorld, host.frame, host.position, camera.frame, camera.position);

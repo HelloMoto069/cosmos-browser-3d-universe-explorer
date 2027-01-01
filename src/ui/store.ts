@@ -10,7 +10,7 @@ export interface PerfSnapshot extends RenderStats {
   heapBytes: number | null;
 }
 
-export type PanelId = 'places' | 'controls' | 'debug';
+export type PanelId = 'places' | 'sandbox' | 'controls' | 'debug';
 
 interface UiState extends DisplayOptions {
   /** Null until the first frame has been drawn. */
@@ -20,7 +20,7 @@ interface UiState extends DisplayOptions {
   perf: PerfSnapshot | null;
   panel: PanelId | null;
   infoOpen: boolean;
-  placeGroup: 'solar' | 'stars' | 'galaxy';
+  placeGroup: 'solar' | 'stars' | 'special' | 'galaxy';
   /** Progress of the star file. */
   stars: 'loading' | 'ready' | 'failed';
   mouseLocked: boolean;
@@ -29,7 +29,7 @@ interface UiState extends DisplayOptions {
   sync: (hud: EngineSnapshot, perf: PerfSnapshot) => void;
   togglePanel: (panel: PanelId) => void;
   toggleInfo: () => void;
-  setPlaceGroup: (placeGroup: 'solar' | 'stars' | 'galaxy') => void;
+  setPlaceGroup: (placeGroup: 'solar' | 'stars' | 'special' | 'galaxy') => void;
   setStars: (stars: 'ready' | 'failed') => void;
   setDisplay: (options: Partial<DisplayOptions>) => void;
   setMouseLocked: (locked: boolean) => void;
@@ -44,6 +44,7 @@ export const useUi = create<UiState>()((set) => ({
   perf: null,
   orbits: true,
   labels: true,
+  helperLight: true,
   constellations: false,
   // About what the eye sees on a dark night.
   faintest: 6.5,

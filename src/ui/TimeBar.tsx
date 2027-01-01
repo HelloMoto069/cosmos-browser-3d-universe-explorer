@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { Engine } from '../engine/Engine';
+import { STANDS } from '../engine/sandbox';
 import { YEAR_LIMIT, yearOf, yearStart } from '../engine/sim/clock';
 import { formatDate } from './format';
 import { useUi } from './store';
 
 export function TimeBar({ engine }: { engine: Engine }) {
   const hud = useUi((s) => s.hud);
+  const helper = useUi((s) => s.helperLight);
   const [picking, setPicking] = useState(false);
   if (!hud) return null;
   const { day, time } = formatDate(hud.unixMs);
@@ -35,6 +37,12 @@ export function TimeBar({ engine }: { engine: Engine }) {
       <button type="button" className="date" data-testid="date" aria-expanded={picking} aria-label="Change date" onClick={() => setPicking(!picking)}>
         <strong>{day}</strong> <span>{time}</span>
       </button>
+      {hud.sandbox && (
+        <span className="tag sandbox" title={`${hud.sandbox.name} in place of the Sun. These orbits are worked out, not real.`}>
+          {hud.sandbox.waiting && !hud.sandbox.failed ? 'Sandbox, working…' : 'Sandbox'}
+        </span>
+      )}
+      {helper && hud.sandbox && !STANDS.find((s) => s.id === hud.sandbox!.stand)?.light && <span className="tag">Helper light, not real</span>}
       {hud.accuracy !== 'good' && (
         <span
           className="tag"

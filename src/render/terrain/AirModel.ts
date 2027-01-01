@@ -14,6 +14,8 @@ export class AirModel {
   readonly uniforms;
   /** How much the sky outshines the stars where the camera is, 0 to 1. */
   veil = 0;
+  /** Strength of the star's light, 1 as usual. */
+  private strength = 1;
   private readonly up = vec3();
   private readonly sun = vec3();
   private readonly pole = vec3();
@@ -40,6 +42,11 @@ export class AirModel {
       uAirGain: { value: 1 },
       uAirTable: { value: resources.add(sunTable(air, all, radius), WIDTH * HEIGHT * 8) },
     };
+  }
+
+  setLight(light: readonly [number, number, number]): void {
+    this.uniforms.uAirLight.value.set(...light).multiplyScalar(SUN);
+    this.strength = Math.max(...light);
   }
 
   /**
@@ -70,7 +77,7 @@ export class AirModel {
     u.uAirGain.value = 1 + depth * (0.25 + 1.9 * dusk);
     const thick = air.rayleigh.reduce((a, v, i) => a + v * air.rayleighHeight + (air.haze[i]! * air.hazeHeight) / 2, 0) / 3;
     const day = Math.min(1, Math.max(0, (elevation + 0.14) / 0.2));
-    this.veil = day * (1 - Math.exp(-depth * thick * 130));
+    this.veil = this.strength * day * (1 - Math.exp(-depth * thick * 130));
   }
 }
 

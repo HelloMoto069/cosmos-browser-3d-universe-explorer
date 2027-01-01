@@ -8,6 +8,7 @@ import type { PatchKey } from '../terrain/cubeSphere';
 import { drawGlobe } from '../terrain/globe';
 import { decodeGrid, HeightField, HeightGrid, type GridData } from '../terrain/heightField';
 import { buildPatch, patchBuffers, type PatchData } from '../terrain/patch';
+import { run, type Run, type Track } from '../sim/nbody';
 import type { GridId, SurfaceSpec } from '../terrain/surface';
 
 /** Work that may run in a background thread. Requests and answers are plain data. */
@@ -19,7 +20,9 @@ export type Request =
   /** Real heights. Every thread that makes patches needs them first. */
   | { type: 'grid'; id: GridId; planes: Uint8Array<ArrayBuffer> }
   | { type: 'patch'; spec: SurfaceSpec; key: PatchKey; cells: number }
-  | { type: 'globe'; spec: SurfaceSpec; width: number };
+  | { type: 'globe'; spec: SurfaceSpec; width: number }
+  /** The next stretch of the sandbox's orbits. */
+  | { type: 'orbits'; run: Run };
 
 export interface Answers {
   stars: BandStars;
@@ -29,6 +32,7 @@ export interface Answers {
   grid: GridData;
   patch: PatchData;
   globe: Uint8Array<ArrayBuffer>;
+  orbits: Track;
 }
 
 /** Sends a request and later gets its answer. */
@@ -61,6 +65,8 @@ export class Generator {
         return buildPatch(this.fieldOf(request.spec), request.key, request.cells);
       case 'globe':
         return drawGlobe(request.spec, request.width);
+      case 'orbits':
+        return run(request.run);
     }
   }
 
@@ -94,6 +100,7 @@ export function inlineGenerate(): Generate {
 export function buffersOf(answer: Answers[Request['type']]): ArrayBuffer[] {
   if (ArrayBuffer.isView(answer)) return [answer.buffer];
   if (Array.isArray(answer)) return [];
+  if ('hit' in answer) return [answer.states.buffer];
   if ('rough' in answer) return [answer.heights.buffer, answer.rough.buffer];
   if ('morph' in answer) return patchBuffers(answer);
   return [answer.positions, answer.magnitude, answer.colorIndex, answer.ids, answer.cells].map((a) => a.buffer);

@@ -2,6 +2,7 @@ import type { FrameView, Marker } from './view';
 
 interface Label {
   element: HTMLSpanElement;
+  name: string;
   width: number;
   shown: boolean;
   /** Screen box while shown, for picking. */
@@ -108,8 +109,13 @@ export class LabelLayer {
       element.textContent = m.name;
       element.dataset.kind = m.rank === 4 ? 'far-star' : m.kind;
       this.root.append(element);
-      label = { element, width: element.offsetWidth + 6, shown: false, x: 0, y: 0 };
+      label = { element, name: m.name, width: element.offsetWidth + 6, shown: false, x: 0, y: 0 };
       this.labels.set(m.id, label);
+    }
+    if (label.name !== m.name) {
+      label.name = m.name;
+      label.element.textContent = m.name;
+      label.width = label.element.offsetWidth + 6;
     }
     return label;
   }

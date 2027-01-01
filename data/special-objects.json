@@ -1,0 +1,164 @@
+{
+ "catalogue": "https://github.com/mattiaverga/OpenNGC",
+ "neutronStar": {
+  "mass": 1.4,
+  "radiusKm": 12.45,
+  "url": "https://ntrs.nasa.gov/citations/20210026095"
+ },
+ "objects": [
+  {
+   "id": "sagittarius-a",
+   "name": "Sagittarius A*",
+   "kind": "blackHole",
+   "mass": 4297000,
+   "distancePc": 8277,
+   "url": "https://www.aanda.org/10.1051/0004-6361/202142465"
+  },
+  {
+   "id": "crab-pulsar",
+   "name": "Crab Pulsar",
+   "kind": "pulsar",
+   "ra": 83.633208,
+   "dec": 22.014472,
+   "distancePc": 1900,
+   "distanceFrom": "Radio parallax of the pulsar, 2023",
+   "url": "https://arxiv.org/abs/2306.01617",
+   "periodMs": 33.85,
+   "periodFrom": "https://arxiv.org/abs/2603.23808",
+   "spinAxis": [
+    124,
+    61
+   ],
+   "spinFrom": "https://arxiv.org/abs/0710.4168"
+  },
+  {
+   "id": "vela-pulsar",
+   "name": "Vela Pulsar",
+   "kind": "pulsar",
+   "ra": 128.836064,
+   "dec": -45.176432,
+   "distancePc": 287,
+   "distanceFrom": "Radio parallax, Dodson et al. 2003",
+   "url": "https://doi.org/10.1086/378089",
+   "periodMs": 89.33,
+   "periodFrom": "https://en.wikipedia.org/wiki/Vela_Pulsar",
+   "spinAxis": [
+    130.6,
+    63.6
+   ],
+   "spinFrom": "https://arxiv.org/abs/astro-ph/0310155"
+  },
+  {
+   "id": "orion-nebula",
+   "name": "Orion Nebula",
+   "kind": "nebula",
+   "shape": "cloud",
+   "catalogue": "NGC 1976",
+   "ra": 83.818667,
+   "dec": -5.389667,
+   "arcminutes": [
+    90,
+    60
+   ],
+   "distancePc": 414,
+   "distanceFrom": "Radio parallax, Menten et al. 2007",
+   "url": "https://arxiv.org/abs/0709.0485"
+  },
+  {
+   "id": "crab-nebula",
+   "name": "Crab Nebula",
+   "kind": "nebula",
+   "shape": "remnant",
+   "catalogue": "NGC 1952",
+   "ra": 83.633208,
+   "dec": 22.014472,
+   "arcminutes": [
+    8,
+    4
+   ],
+   "distancePc": 1900,
+   "distanceFrom": "Radio parallax of the pulsar, 2023",
+   "url": "https://arxiv.org/abs/2306.01617"
+  },
+  {
+   "id": "eagle-nebula",
+   "name": "Eagle Nebula",
+   "kind": "nebula",
+   "shape": "cloud",
+   "catalogue": "NGC 6611",
+   "ra": 274.700708,
+   "dec": -13.807222,
+   "arcminutes": [
+    120,
+    25
+   ],
+   "distancePc": 1767,
+   "distanceFrom": "Parallax listed in OpenNGC",
+   "url": "https://github.com/mattiaverga/OpenNGC"
+  },
+  {
+   "id": "carina-nebula",
+   "name": "Carina Nebula",
+   "kind": "nebula",
+   "shape": "cloud",
+   "catalogue": "NGC 3372",
+   "ra": 161.285542,
+   "dec": -59.866694,
+   "arcminutes": [
+    120,
+    120
+   ],
+   "distancePc": 2632,
+   "distanceFrom": "Parallax listed in OpenNGC",
+   "url": "https://github.com/mattiaverga/OpenNGC"
+  },
+  {
+   "id": "helix-nebula",
+   "name": "Helix Nebula",
+   "kind": "nebula",
+   "shape": "shell",
+   "catalogue": "NGC 7293",
+   "ra": 337.410708,
+   "dec": -20.837333,
+   "arcminutes": [
+    16.33,
+    16.33
+   ],
+   "distancePc": 199.5,
+   "distanceFrom": "Parallax listed in OpenNGC",
+   "url": "https://github.com/mattiaverga/OpenNGC"
+  },
+  {
+   "id": "ring-nebula",
+   "name": "Ring Nebula",
+   "kind": "nebula",
+   "shape": "shell",
+   "catalogue": "NGC 6720",
+   "ra": 283.395875,
+   "dec": 33.028583,
+   "arcminutes": [
+    1.27,
+    1.27
+   ],
+   "distancePc": 787,
+   "distanceFrom": "Parallax listed in OpenNGC",
+   "url": "https://github.com/mattiaverga/OpenNGC"
+  },
+  {
+   "id": "cats-eye-nebula",
+   "name": "Cat’s Eye Nebula",
+   "kind": "nebula",
+   "shape": "shell",
+   "catalogue": "NGC 6543",
+   "ra": 269.639125,
+   "dec": 66.633194,
+   "arcminutes": [
+    0.9,
+    0.9
+   ],
+   "distancePc": 1366,
+   "distanceFrom": "Parallax listed in OpenNGC",
+   "url": "https://github.com/mattiaverga/OpenNGC"
+  }
+ ]
+}

@@ -11,7 +11,7 @@ import { starFieldFragment, starFieldVertex } from '../shaders/starField.glsl';
 /** Room for the Sun and every star of the loaded systems. */
 const NEAR_SLOTS = 16;
 /** Far dimmer than any limit, so the star is not drawn. */
-const HIDDEN = 99;
+export const HIDDEN = 99;
 
 /**
  * The whole catalogue in one draw call. Positions are float32 parsecs from the Sun, which is fine
@@ -76,7 +76,7 @@ export class StarField {
   }
 
   /** `sun` and `near` are in parsecs from the camera, and `axes` turns the galaxy's axes to the camera frame's. `fade` applies to stars without a distance. */
-  update(sun: Vec3d, axes: Quatd, near: { index: number; at: Vec3d }[], fade: number, limit: number, pixelRatio: number): void {
+  update(sun: Vec3d, axes: Quatd, near: { index: number; at: Vec3d; look?: { magnitude: number; color: readonly number[] } }[], fade: number, limit: number, pixelRatio: number): void {
     for (const m of this.materials) {
       m.uniforms.uPixelRatio!.value = pixelRatio;
       m.uniforms.uLimit!.value = limit;
@@ -90,10 +90,11 @@ export class StarField {
 
     const { position, magnitude, tint } = this.near.geometry.attributes as Record<string, BufferAttribute>;
     const shown = near.slice(0, NEAR_SLOTS);
-    shown.forEach(({ index, at }, i) => {
+    shown.forEach(({ index, at, look }, i) => {
       position!.setXYZ(i, at.x, at.y, at.z);
-      magnitude!.setX(i, this.catalog.magnitude(index));
-      (tint!.array as Uint8Array).set(this.tints.subarray(index * 3, index * 3 + 3), i * 3);
+      magnitude!.setX(i, look?.magnitude ?? this.catalog.magnitude(index));
+      if (look) tint!.setXYZ(i, ...(look.color as [number, number, number]));
+      else (tint!.array as Uint8Array).set(this.tints.subarray(index * 3, index * 3 + 3), i * 3);
     });
     for (const a of [position!, magnitude!, tint!]) a.needsUpdate = true;
     this.near.geometry.setDrawRange(0, shown.length);

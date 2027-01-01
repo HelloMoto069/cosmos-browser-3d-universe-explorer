@@ -35,9 +35,12 @@ export class BodyDots {
     scene.add(points);
   }
 
-  /** `daylight`, 0 to 1, is how much of the stars the sky hides. The dots stay faintly visible. */
-  update(view: FrameView, pixelRatio: number, daylight = 0): void {
-    const shown = 1 - 0.8 * daylight;
+  /**
+   * `daylight`, 0 to 1, is how much of the stars the sky hides. The dots stay faintly visible.
+   * `lit` is how much light falls on the bodies.
+   */
+  update(view: FrameView, pixelRatio: number, daylight = 0, lit = 1): void {
+    const shown = (1 - 0.8 * daylight) * lit;
     this.material.uniforms.uSize!.value = 4 * pixelRatio;
     view.bodies.forEach((v, i) => {
       this.at.setXYZ(i, v.relative.x, v.relative.y, v.relative.z);

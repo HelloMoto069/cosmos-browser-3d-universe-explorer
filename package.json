@@ -19,6 +19,7 @@
     "heights": "node scripts/build-heights.ts",
     "population": "node scripts/run.mjs scripts/build-population.ts",
     "reference": "node scripts/fetch-reference.ts",
+    "special": "node scripts/build-special.ts",
     "stars": "node scripts/run.mjs scripts/build-stars.ts",
     "textures": "node scripts/fetch-textures.ts"
   },

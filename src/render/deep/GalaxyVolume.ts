@@ -37,6 +37,7 @@ const TILES = 4;
 const FACES = 6;
 /** Longest side of the live image, in pixels. */
 const LIVE_SIZE = 400;
+const SIDE_SIZE = 160;
 
 const light = (group: 'young' | 'middle' | 'old') => new Vector3(...(population.light[group] as [number, number, number]));
 
@@ -57,6 +58,8 @@ export class GalaxyVolume {
   private readonly live: WebGLRenderTarget;
   private shown: Stored;
   private next: Stored;
+  /** One face for another camera. Made when first needed. */
+  private side: WebGLRenderTarget | null = null;
   /** What the live image shows. */
   private liveOf = '';
   private tile = -1;
@@ -72,6 +75,8 @@ export class GalaxyVolume {
   private clouds: Data3DTexture | null = null;
   private readonly turn = new Matrix3();
   private readonly span = new Vector2();
+  private readonly mainTurn = new Matrix3();
+  private readonly mainSpan = new Vector2();
   private readonly resources: ResourceTracker;
   private readonly generate: Generate;
 
@@ -170,6 +175,39 @@ export class GalaxyVolume {
     );
   }
 
+  /** Noise that repeats in every direction. Null until it has been made. */
+  get noise(): Data3DTexture | null {
+    return this.clouds;
+  }
+
+  /** Points the stored picture at a face of a cube, for another camera. Null goes back to the screen's view. */
+  pose(gl: WebGLRenderer, facing: Quatd | null): void {
+    const { uniforms } = this.screen.material;
+    if (!facing) {
+      this.turn.copy(this.mainTurn);
+      this.span.copy(this.mainSpan);
+      uniforms.uStill!.value = this.still;
+      uniforms.uLive!.value = this.live.texture;
+      return;
+    }
+    this.aim(facing);
+    // three's cube cameras look through a mirror both ways.
+    this.span.set(-1, -1);
+    uniforms.uStill!.value = this.still;
+    if (this.still === 1 || !this.screen.visible) return;
+    // The stored picture is not ready yet, so draw this face now.
+    this.side ??= this.resources.add(new WebGLRenderTarget(SIDE_SIZE, SIDE_SIZE, { depthBuffer: false }), SIDE_SIZE ** 2 * 4);
+    uniforms.uLive!.value = this.side.texture;
+    this.paint(gl, this.side, this.lastEye);
+  }
+
+  private aim(facing: Quatd): void {
+    const right = rotate(vec3(), facing, vec3(1, 0, 0));
+    const up = rotate(vec3(), facing, vec3(0, 1, 0));
+    const back = rotate(vec3(), facing, vec3(0, 0, 1));
+    this.turn.set(right.x, up.x, back.x, right.y, up.y, back.y, right.z, up.z, back.z);
+  }
+
   /** True once the glow is on screen, so its flat stand-in can go. */
   get ready(): boolean {
     return this.screen.visible;
@@ -194,17 +232,17 @@ export class GalaxyVolume {
     const moved = Math.hypot(this.lastEye.x - local.x, this.lastEye.y - local.y, this.lastEye.z - local.z);
     Object.assign(this.lastEye, local);
 
-    const right = rotate(vec3(), facing, vec3(1, 0, 0));
-    const up = rotate(vec3(), facing, vec3(0, 1, 0));
-    const back = rotate(vec3(), facing, vec3(0, 0, 1));
-    this.turn.set(right.x, up.x, back.x, right.y, up.y, back.y, right.z, up.z, back.z);
+    this.aim(facing);
     this.span.set(view.width / 2 / view.focal, view.height / 2 / view.focal);
+    this.mainTurn.copy(this.turn);
+    this.mainSpan.copy(this.span);
 
     // Eyes adapt: darker outside the galaxy, so the disc shows, and dimmed near its bright core.
+    const core = 0.06 + 0.94 * smoothstep(0, 0.1 * spec.radius, away);
     const inside = 1 - smoothstep(0.9 * spec.radius, 1.7 * spec.radius, away);
     // Balls of old stars have no dust to tame their middles.
     const outside = spec.kind === 'spiral' ? 2.3 : 1;
-    this.describe(galaxy, map, outside + (1.25 - outside) * inside);
+    this.describe(galaxy, map, core * (outside + (1.25 - outside) * inside));
 
     const good = off(this.shown) < slack;
     if (!good && this.tile < 0 && moved < slack * 0.02) {
@@ -282,9 +320,13 @@ export class GalaxyVolume {
     const shrink = LIVE_SIZE / Math.max(view.width, view.height);
     const [w, h] = [view.width, view.height].map((v) => Math.max(1, Math.round(v * shrink))) as [number, number];
     if (this.live.width !== w || this.live.height !== h) this.live.setSize(w, h);
+    this.paint(gl, this.live, eye);
+  }
+
+  private paint(gl: WebGLRenderer, target: WebGLRenderTarget, eye: Vec3d): void {
     this.setEye(eye);
     this.painter.material = this.liveMaterial;
-    gl.setRenderTarget(this.live);
+    gl.setRenderTarget(target);
     gl.render(this.scene, this.camera);
     gl.setRenderTarget(null);
   }

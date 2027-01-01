@@ -55,6 +55,8 @@ export class SimClock {
   /** What rounding left out of the days, so a slow clock still moves a billion years from now. */
   private carry = 0;
   rateIndex = 0;
+  /** The fastest rate allowed, as an index. Lower in the sandbox. */
+  topRate = RATES.length - 1;
   reversed = false;
   paused = false;
 
@@ -93,8 +95,14 @@ export class SimClock {
   }
 
   changeRate(steps: number): void {
-    this.rateIndex = Math.min(RATES.length - 1, Math.max(0, this.rateIndex + steps));
+    this.rateIndex = Math.min(this.topRate, Math.max(0, this.rateIndex + steps));
     this.paused = false;
+  }
+
+  /** Allows rates up to this many simulated seconds per second. */
+  limit(seconds: number): void {
+    this.topRate = Math.max(0, RATES.findLastIndex((r) => r.seconds <= seconds));
+    this.rateIndex = Math.min(this.rateIndex, this.topRate);
   }
 
   setUnixMs(unixMs: number): void {

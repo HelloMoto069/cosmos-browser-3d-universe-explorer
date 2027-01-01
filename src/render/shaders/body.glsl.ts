@@ -35,6 +35,8 @@ uniform vec3 uColor;
 /** 0 until the map has loaded. */
 uniform float uHasMap;
 uniform vec3 uSunDir;
+/** Colour and strength of sunlight: 1 for the real Sun. */
+uniform vec3 uSunLight;
 varying vec3 vNormalF;
 varying vec3 vFromCenter;
 varying vec3 vToEye;
@@ -64,6 +66,7 @@ void main() {
   #else
     vec3 light = vec3(day);
   #endif
+  light *= uSunLight;
 
   #ifdef EARTH
     vec3 night = texture2D(uNight, vUv).rgb;
@@ -121,6 +124,7 @@ export const ringFragment = /* glsl */ `
 uniform sampler2D uRing;
 uniform float uHasMap;
 uniform vec3 uSunDir;
+uniform vec3 uSunLight;
 uniform vec3 uRingNormal;
 uniform vec2 uRingSpan;
 /** Equatorial radius, and equatorial over polar. */
@@ -147,7 +151,7 @@ void main() {
   // From the unlit side you only see light that filters through.
   float sameSide = step(0.0, dot(uSunDir, uRingNormal) * dot(vToEye, uRingNormal));
   float light = mix(0.35 * (1.0 - 0.7 * ring.a), 1.0, sameSide);
-  gl_FragColor = vec4(ring.rgb * light * (0.03 + 0.97 * shadow), ring.a * uHasMap);
+  gl_FragColor = vec4(ring.rgb * uSunLight * light * (0.03 + 0.97 * shadow), ring.a * uHasMap);
   #include <colorspace_fragment>
 }
 `;

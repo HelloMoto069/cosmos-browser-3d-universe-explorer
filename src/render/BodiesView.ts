@@ -15,6 +15,7 @@ import { multiply, quat, rotate } from '../engine/core/quatd';
 import { normalize, sub, vec3 } from '../engine/core/vec3d';
 import { SOLAR_SYSTEM } from '../engine/sim/bodyData';
 import type { Body } from '../engine/solarSystem';
+import type { Rgb } from './light';
 import { geometryBytes } from './geometryBytes';
 import type { ResourceTracker } from './ResourceTracker';
 import {
@@ -49,6 +50,9 @@ interface Item {
   sky: Sky | null;
 }
 
+/** Colour of a neutron star: made up, a hot bluish white. */
+const NEUTRON: Rgb = [0.72, 0.84, 1];
+
 /** On-screen radius, in pixels, at which a world gets its air. */
 const AIR_AT = 4;
 
@@ -65,6 +69,8 @@ export class BodiesView {
   private readonly scene: Scene;
   private readonly resources: ResourceTracker;
   private readonly detail: 'low' | 'high';
+  /** Shared by all materials, so one change reaches every planet. */
+  private readonly light = { value: new Vector3(1, 1, 1) };
   private readonly toSun = vec3();
   private readonly turn = quat();
   private readonly pole = vec3();
@@ -92,6 +98,7 @@ export class BodiesView {
       const uniforms: ShaderMaterial['uniforms'] = {
         uColor: { value: new Color(bodyColor(body.id)) },
         uSunDir: { value: new Vector3(1, 0, 0) },
+        uSunLight: this.light,
         uFlatten: { value: new Vector3(body.radius / x, body.radius / y, body.radius / z) },
         uRingNormal: { value: new Vector3(0, 1, 0) },
         uRingSpan: { value: span },
@@ -136,6 +143,7 @@ export class BodiesView {
             uRing: { value: textures.blank },
             uHasMap: { value: 0 },
             uSunDir: { value: new Vector3(1, 0, 0) },
+            uSunLight: this.light,
             uRingNormal: { value: new Vector3(0, 1, 0) },
             uRingSpan: { value: span },
             uPlanet: { value: new Vector2(saturn.radii.x, saturn.radii.x / saturn.radii.y) },
@@ -153,10 +161,34 @@ export class BodiesView {
     scene.add(this.glow.mesh);
   }
 
-  update(engine: Engine, view: FrameView, seconds: number): void {
+  /** `light` is what falls on the planets. */
+  update(engine: Engine, view: FrameView, seconds: number, light: Rgb): void {
+    this.light.value.set(...light);
+    for (const item of this.items) item.sky?.model.setLight(light);
     const sun = view.bodies.find((v) => v.body.kind === 'star')!;
     this.items.forEach((item, i) => this.place(item, view.bodies[i]!, sun, seconds, engine));
     this.glow.place(sun.relative, sun.distance, sun.body.radius, view.focal);
+    this.dressSun(engine);
+  }
+
+  /** Shows what stands in for the Sun in the sandbox. A black hole is drawn elsewhere. */
+  private dressSun(engine: Engine): void {
+    const { mesh, body } = this.items.find((i) => i.body.kind === 'star')!;
+    const stand = engine.solar?.sandbox?.stand;
+    const u = mesh.material.uniforms;
+    mesh.scale.set(body.radii.x, body.radii.y, body.radii.z);
+    (u.uLift!.value as Vector3).set(0.3, 0.2, 0.09);
+    (u.uColor!.value as Color).set(bodyColor(body.id));
+    this.glow.tint = [1, 0.82, 0.58];
+    if (!stand) return;
+    const color = stand.light?.color ?? NEUTRON;
+    (u.uColor!.value as Color).setRGB(...color);
+    u.uHasMap!.value = 0;
+    (u.uLift!.value as Vector3).set(0.05, 0.05, 0.05);
+    this.glow.tint = color;
+    const shines = stand.kind === 'star' || stand.kind === 'neutronStar';
+    mesh.visible &&= shines;
+    this.glow.mesh.visible &&= shines;
   }
 
   private place(item: Item, v: BodyView, sun: BodyView, seconds: number, engine: Engine): void {
@@ -184,7 +216,7 @@ export class BodiesView {
     const s = normalize(this.toSun, sub(this.toSun, sun.relative, v.relative));
     (uniforms.uSunDir!.value as Vector3).set(s.x, s.y, s.z);
     if (v.pixelRadius > AIR_AT) this.giveAir(item, engine);
-    item.sky?.update(v.relative, rotate(this.pole, q, NORTH), s, [body.radii.x, body.radii.y, body.radii.z], sun.body.radius / sun.distance);
+    item.sky?.update(v.relative, rotate(this.pole, q, NORTH), s, [body.radii.x, body.radii.y, body.radii.z], engine.solar?.sandbox && !engine.solar.sandbox.stand.light ? 0 : sun.body.radius / sun.distance);
     // The real ground has taken over.
     if (ground) mesh.visible = false;
     if (body.id !== 'saturn') return;

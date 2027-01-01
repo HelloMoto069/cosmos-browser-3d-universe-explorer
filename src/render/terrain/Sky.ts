@@ -28,7 +28,7 @@ export class Sky {
           vertexShader: skyVertex,
           fragmentShader: skyFragment,
           defines: { AIR_STEPS: detail === 'high' ? 16 : 10 },
-          uniforms: { ...this.model.uniforms, uDisc: { value: 1 }, uSunDir: { value: new Vector3() } },
+          uniforms: { ...this.model.uniforms, uDisc: { value: 1 }, uDiscShown: { value: 1 }, uSunDir: { value: new Vector3() } },
           side: BackSide,
           transparent: true,
           depthWrite: false,
@@ -47,12 +47,13 @@ export class Sky {
     scene.add(this.mesh);
   }
 
-  /** All along the camera frame's axes. `starAngle` is the star's half-width in radians. */
+  /** All along the camera frame's axes. `starAngle` is the star's half-width in radians, or 0 if nothing shines there. */
   update(center: Vec3d, pole: Vec3d, toSun: Vec3d, radii: readonly [number, number, number], starAngle: number): void {
     this.model.update(center, pole, toSun, radii);
     this.mesh.visible = true;
     this.mesh.position.set(center.x, center.y, center.z);
     const { uniforms } = this.mesh.material;
+    uniforms.uDiscShown!.value = starAngle > 0 ? 1 : 0;
     uniforms.uDisc!.value = Math.cos(Math.max(starAngle, 0.002));
     (uniforms.uSunDir!.value as Vector3).set(toSun.x, toSun.y, toSun.z);
   }

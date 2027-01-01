@@ -3,7 +3,7 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**Status:** Phases 1 to 5 are built. Phase 6 waits for your go-ahead.
+**Status:** Phases 1 to 6 are built. Phase 7 waits for your go-ahead.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
@@ -165,3 +165,10 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - The star file holds a velocity for every star. The graphics card and the engine use the same formula, so selecting and flying still work. Stars of one system share a velocity.
 - Each galaxy's frame turns, with everything in it. A camera inside is carried round. From 14 to 22 kpc outwards it is gradually let go, so it sees the galaxy turn.
 - Fixed on the way: near the ground, stars and the galaxy's glow were drawn along the world's turning axes, so they pointed the wrong way.
+
+## Changes from the plan in Phase 6
+- The sky behind a black hole is a cube picture of the background pass, redrawn one face per frame. Planets and other things in the main pass are therefore not bent.
+- A black hole put in the Sun's place has no disc, since nothing feeds it. One as heavy as the Sun is 6 km wide, so its effect on light shows only from very close.
+- Only the nebula that looks largest is drawn in full. The others are small pictures, redrawn when seen from a new side.
+- Sandbox paths are worked out ahead in a worker. If the clock catches up with them it waits, so a wrong place is never shown.
+- The galaxy's glow is now dimmed near the centre, where it used to fill the screen with white.

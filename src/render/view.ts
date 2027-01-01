@@ -16,6 +16,8 @@ export interface ViewBody {
   readonly orbitCenter?: Vec3d;
   /** Not moving along its orbit, because time runs too fast to show it. */
   readonly held?: boolean;
+  /** Swallowed by another body, so there is nothing to draw. */
+  readonly gone?: boolean;
 }
 
 /** Where a body is this frame, worked out once and shared by everything that draws it. */
@@ -46,7 +48,7 @@ export interface FrameView {
 export interface Marker {
   id: string;
   name: string;
-  kind: 'star' | 'planet' | 'moon' | 'galaxy';
+  kind: 'star' | 'planet' | 'moon' | 'galaxy' | 'special';
   /** Lower ranks win when names overlap. */
   rank: number;
   x: number;
@@ -64,6 +66,8 @@ export interface DisplayOptions {
   /** Magnitude of the faintest star shown. */
   faintest: number;
   orbits: boolean;
+  /** A faint made-up light on the planets when the sandbox has put out the Sun. */
+  helperLight: boolean;
   labels: boolean;
 }
 

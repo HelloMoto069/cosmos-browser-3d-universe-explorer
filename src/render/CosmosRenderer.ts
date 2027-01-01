@@ -5,6 +5,7 @@ import { DeepSpaceView } from './deep/DeepSpaceView';
 import { LabelLayer } from './LabelLayer';
 import { ResourceTracker } from './ResourceTracker';
 import { SolarView } from './SolarView';
+import { SpecialView } from './special/SpecialView';
 import { StarsView } from './stars/StarsView';
 import { TestSceneView } from './TestSceneView';
 import { TestStarsView } from './TestStarsView';
@@ -40,6 +41,7 @@ export class CosmosRenderer {
   /** Null until the star file has loaded. */
   private stars: StarsView | null = null;
   private readonly deep: DeepSpaceView | null;
+  private readonly special: SpecialView | null;
   private readonly ground: GroundLayer | null;
   private readonly labels: LabelLayer | null;
   private faintest = 6.5;
@@ -56,6 +58,7 @@ export class CosmosRenderer {
     this.labels = engine.solar ? new LabelLayer(gl.domElement.parentElement ?? document.body) : null;
     this.solar = engine.solar ? new SolarView(gl, this.main, engine.solar, this.resources, detail) : null;
     this.deep = engine.deep ? new DeepSpaceView(this.background, this.main, engine, this.resources, detail) : null;
+    this.special = engine.deep ? new SpecialView(this.background, this.main, engine, this.resources, detail) : null;
     this.ground = engine.solar ? new GroundLayer(this.main, engine, this.resources, detail) : null;
     this.test = engine.test ? new TestSceneView(this.main, engine.test.objects, this.resources) : null;
   }
@@ -105,17 +108,20 @@ export class CosmosRenderer {
     if (!this.stars && engine.catalog) this.stars = new StarsView(background, main, engine.catalog, resources);
     this.stars?.update(engine, solar.view, faintest, options.constellations, gl.getPixelRatio());
     this.deep?.update(gl, engine, solar.view, options, seconds);
+    if (this.deep) this.special?.update(gl, engine, solar.view, this.deep.noise, this.deep.pose, seconds);
     this.ground?.update(
       engine,
       solar.textures,
       (id) => solar.bodies.sky(id) ?? this.deep?.planets.sky(id) ?? null,
       size.focal * gl.getPixelRatio(),
       seconds,
+      solar.light,
     );
     const markers = [
       ...solar.markers(faintest),
       ...(this.stars?.markers(engine, solar.view, faintest) ?? []),
       ...(this.deep?.markers(engine, solar.view) ?? []),
+      ...(this.special?.markers(engine, solar.view) ?? []),
     ];
     this.labels?.update(markers, size, engine.targetId, options.labels);
   }

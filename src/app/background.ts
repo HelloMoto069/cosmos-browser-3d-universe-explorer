@@ -62,6 +62,7 @@ export function workerGenerate(): Generate {
   const places = lazyWorker();
   const pictures = lazyWorker();
   const ground = groundWorkers();
-  const by = { stars: places, galaxies: places, map: pictures, clouds: pictures, globe: pictures, grid: ground, patch: ground };
+  const orbits = lazyWorker();
+  const by = { stars: places, galaxies: places, map: pictures, clouds: pictures, globe: pictures, grid: ground, patch: ground, orbits };
   return (request) => by[request.type](request) as never;
 }

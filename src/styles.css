@@ -93,14 +93,25 @@ small { font-size: 0.72em; color: var(--dim); }
 .sources { list-style: none; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
 .sources a { display: inline-block; padding: 2px 0; color: var(--ink); text-decoration-color: var(--dim); text-underline-offset: 3px; }
 
+.stands { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 8px -6px 8px; }
+.stands button { display: block; width: 100%; height: 100%; padding: 6px 10px; text-align: left; border-left: 2px solid transparent; }
+.stands button:hover { background: rgb(190 205 225 / 0.07); }
+.stands button[aria-pressed='true'] { border-color: var(--signal); }
+.stands strong { display: block; font-weight: 500; }
+.stands span, .events { color: var(--dim); font-size: 12.5px; }
+.panel .actions { display: flex; gap: 6px; margin-bottom: 10px; }
+.panel .actions .action { flex: auto; margin: 0; padding: 7px 4px; font-size: 13px; white-space: nowrap; }
+.events { list-style: none; margin: 6px 0; }
+.tag.sandbox { color: var(--signal); border-color: currentColor; }
+
 .bodies, .bodies ul { list-style: none; }
 .bodies button { padding: 3px 8px; border-radius: 3px; }
 .bodies button:hover { background: rgb(190 205 225 / 0.1); }
 .bodies button[aria-current='true'] { color: var(--signal); }
 .bodies ul { display: flex; flex-wrap: wrap; margin: 0 0 4px 12px; font-size: 13px; }
 .bodies ul button { color: var(--dim); padding: 2px 7px; }
-.segments { display: grid; grid-template-columns: 1.3fr 0.8fr 1fr; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 3px; }
-.segments button { padding: 7px; color: var(--dim); }
+.segments { display: grid; grid-template-columns: 1.55fr 0.75fr 0.95fr 1.05fr; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 3px; }
+.segments button { padding: 7px 2px; font-size: 13px; color: var(--dim); }
 .segments button[aria-pressed='true'] { color: var(--ink); background: rgb(190 205 225 / 0.12); }
 .panel h3 { margin: 12px 0 2px; padding: 0 8px; font-size: 12.5px; font-weight: 400; color: var(--dim); }
 .search { width: 100%; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 3px; }

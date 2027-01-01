@@ -106,6 +106,22 @@ Everything generated is labelled "Procedural" in the app. It follows these publi
 
 **My own choices, not measurements:** the bar's length, the arms on the far side of the galaxy, the shapes of dust clouds, wide planet orbits, planet colours, the share of each galaxy type, and how strongly arms and glow are brightened, how fast other galaxies turn, and that a galaxy turns as one plate.
 
+## Black hole, pulsars and nebulae
+Made by `npm run special` into `data/special-objects.json`, which holds a link for each value.
+
+| Used for | Source | Terms |
+|---|---|---|
+| Place, size and most distances of the nebulae | [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The file made from it stays under the same licence |
+| Mass and distance of Sagittarius A* | [GRAVITY Collaboration (2022)](https://www.aanda.org/10.1051/0004-6361/202142465) | Single published values |
+| Distances of the [Crab](https://arxiv.org/abs/2306.01617), [Vela pulsar](https://doi.org/10.1086/378089) and [Orion Nebula](https://arxiv.org/abs/0709.0485) | Radio parallaxes | Single published values |
+| Spin periods of the [Crab](https://arxiv.org/abs/2603.23808) and [Vela](https://en.wikipedia.org/wiki/Vela_Pulsar) pulsars, and their [spin](https://arxiv.org/abs/0710.4168) [axes](https://arxiv.org/abs/astro-ph/0310155) | Papers, and Wikipedia for Vela's period | Single published values |
+| Radius of a neutron star | [NICER results (2021)](https://ntrs.nasa.gov/citations/20210026095) | Single published value |
+| Stars in the sandbox | The Mamajek table listed under Stars | As above |
+
+The single values were read from search summaries of these sources, because the papers could not be opened while building this.
+
+**Made up:** the disc of Sagittarius A* and its tilt, the pulsars' beams, colours and field lines, and the shape, depth, tilt and colours of every nebula.
+
 ## Libraries shipped in the app
 | Library | Licence |
 |---|---|

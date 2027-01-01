@@ -187,7 +187,7 @@ describe('star systems', () => {
     run(e, 8.5);
     expect(e.camera.frame.id).toBe('earth');
     expect(e.starSystems!.loaded.size).toBe(0);
-    expect(e.frames.galaxy.children).toEqual([e.frames.system]);
+    expect(e.frames.galaxy.children.filter((f) => !f.id.startsWith('special:'))).toEqual([e.frames.system]);
   });
 
   it('loads a system when you simply fly up to it', () => {

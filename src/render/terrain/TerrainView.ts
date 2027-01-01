@@ -89,6 +89,10 @@ export class TerrainView {
   private risen = 0;
   private seconds = 0;
   private readonly unshared: ShaderMaterial['uniforms'];
+  /** Colour and strength of the light. May be changed. */
+  get light(): Vector3 {
+    return this.unshared.uStar!.value as Vector3;
+  }
 
   constructor(scene: Scene, terrain: TerrainStreamer, blank: ShaderMaterial['uniforms'][string]['value'], options: TerrainOptions) {
     this.scene = scene;

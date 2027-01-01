@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
 import { Places } from './Places';
+import { Sandbox } from './Sandbox';
 import { formatMB, formatStep } from './format';
 import { useUi, type PanelId } from './store';
 
 const TABS: { id: PanelId; label: string }[] = [
   { id: 'places', label: 'Places' },
+  { id: 'sandbox', label: 'Sandbox' },
   { id: 'controls', label: 'Controls' },
   { id: 'debug', label: 'Debug' },
 ];
@@ -16,7 +18,7 @@ export function Panels({ engine }: { engine: Engine }) {
   return (
     <aside className="panels">
       <nav aria-label="Panels">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.id !== 'sandbox' || engine.solar).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -31,6 +33,7 @@ export function Panels({ engine }: { engine: Engine }) {
       {panel && (
         <section id="panel" className="panel" aria-label={TABS.find((t) => t.id === panel)?.label}>
           {panel === 'places' && (engine.solar ? <Places engine={engine} bodies={engine.solar.bodies} /> : <Sites engine={engine} />)}
+          {panel === 'sandbox' && engine.solar && <Sandbox engine={engine} />}
           {panel === 'controls' && <Controls engine={engine} />}
           {panel === 'debug' && <Debug />}
         </section>

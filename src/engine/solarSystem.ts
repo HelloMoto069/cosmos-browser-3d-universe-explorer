@@ -1,7 +1,9 @@
 import { Frame, moveFrame } from './core/frames';
+import { Sandbox, type Stand } from './sandbox';
+import type { Generate } from './streaming/generator';
 import { quat, setQuat, type Quatd } from './core/quatd';
 import { KM } from './core/units';
-import { set, vec3, type Vec3d } from './core/vec3d';
+import { set, sub, vec3, type Vec3d } from './core/vec3d';
 import { orbitPeriod, SOLAR_SYSTEM, type BodyData } from './sim/bodyData';
 import { tooFast } from './sim/dataRange';
 import { orbitState, solveOrbit, type OrbitState } from './sim/ephemeris';
@@ -12,7 +14,8 @@ import { createTopFrames, type TopFrames } from './topFrames';
 
 export interface Body {
   readonly id: string;
-  readonly name: string;
+  /** The Sun's name and size change when the sandbox puts something else in its place. */
+  name: string;
   readonly kind: 'star' | 'planet' | 'moon';
   readonly parent: Body | null;
   readonly data: BodyData;
@@ -21,9 +24,9 @@ export interface Body {
   readonly position: Vec3d;
   /** Semi-axes in metres along mesh axes: +X prime meridian, +Y north pole. */
   readonly radii: Vec3d;
-  readonly radius: number;
+  radius: number;
   /** Radius that must fit on screen when arriving, so Saturn includes its rings. */
-  readonly viewRadius: number;
+  viewRadius: number;
   /** Mesh axes to frame axes. */
   readonly orientation: Quatd;
   /** Orbit in km, along the axes of `orbitFrame` and centred on its origin. Null for the Sun. */
@@ -32,6 +35,8 @@ export interface Body {
   /** Not moving along its orbit, or not turning, because time runs too fast to show it. */
   held: boolean;
   spinHeld: boolean;
+  /** Swallowed by another body in the sandbox. */
+  gone: boolean;
 }
 
 /** JPL uses +Z for north, the scene uses +Y. */
@@ -58,6 +63,10 @@ export class SolarSystem {
   readonly frames: TopFrames = createTopFrames('Solar System', sunInGalaxy());
   readonly bodies: Body[] = [];
   readonly sun: Body;
+  /** Set while something else stands where the Sun was. */
+  sandbox: Sandbox | null = null;
+  /** The planets' orbits from before the swap. */
+  usualOrbits: { id: string; ellipse: Ellipse }[] = [];
   private readonly states = new Map<string, OrbitState>();
   private readonly scratch = vec3();
 
@@ -96,6 +105,7 @@ export class SolarSystem {
         orbitFrame: parent?.frame ?? null,
         held: false,
         spinHeld: false,
+        gone: false,
       });
     }
     this.sun = this.body('sun');
@@ -107,20 +117,90 @@ export class SolarSystem {
     return found;
   }
 
+  /** Swaps the Sun. From here on the planets follow gravity from where they were. */
+  startSandbox(stand: Stand, dynamical: number, universal: number, generate: Generate): void {
+    this.sandbox?.close();
+    const { sun } = this;
+    this.sandbox = null;
+    for (const body of this.bodies) body.gone = false;
+    this.update(dynamical, universal, 0, true);
+    this.usualOrbits = this.bodies
+      .filter((b) => b.kind === 'planet')
+      .map(({ id, ellipse: o }) => ({ id, ellipse: { ...o!, p: { ...o!.p }, q: { ...o!.q } } }));
+    this.sandbox = new Sandbox(stand, universal, dynamical, generate);
+    const radius = Math.max(1, metres(stand.radiusKm));
+    const hole = stand.kind === 'blackHole';
+    sun.name = stand.kind === 'nothing' ? 'Where the Sun was' : stand.name;
+    sun.radius = hole ? 2.95 * radius : radius;
+    sun.viewRadius = hole ? 7 * radius : sun.radius;
+    set(sun.radii, radius, radius, radius);
+  }
+
+  endSandbox(): void {
+    this.sandbox?.close();
+    this.sandbox = null;
+    const { sun } = this;
+    const [a, b, c] = sun.data.radiiKm as [number, number, number];
+    sun.name = sun.data.name;
+    sun.radius = sun.viewRadius = maxRadius(sun.data);
+    set(sun.radii, metres(a), metres(c), metres(b));
+    for (const body of this.bodies) {
+      body.gone = false;
+      if (body.ellipse) body.ellipse.behind = undefined;
+    }
+  }
+
   /**
    * Places every body. `dynamical` and `universal` are days since J2000 on those time scales. `rate`
    * is simulated seconds per real second: what would only flicker at that rate stays where it is,
    * unless `jumped` says the date was set by hand.
    */
   update(dynamical: number, universal: number, rate = 0, jumped = false): void {
+    this.sandbox?.update(universal, rate);
     for (const body of this.bodies) {
       const period = orbitPeriod(body.data);
       body.held = period !== null && tooFast(rate, period);
       body.spinHeld = tooFast(rate, spinPeriod(body.data));
       if (jumped || !body.spinHeld) this.turn(body, dynamical, universal);
-      if (jumped || !body.held) this.move(body, dynamical);
+      if (this.sandbox) this.moveFreely(this.sandbox, body, dynamical, rate, jumped);
+      else if (jumped || !body.held) this.move(body, dynamical);
       else body.frame.lastMove = 0;
     }
+  }
+
+  /** The same as `move`, for a system without the Sun. */
+  private moveFreely(sandbox: Sandbox, body: Body, dynamical: number, rate: number, jumped: boolean): void {
+    const place = sandbox.places[body.id];
+    const { parent, frame, orbitFrame, ellipse } = body;
+    frame.lastMove = 0;
+    if (!parent || !orbitFrame || !ellipse) return;
+    body.gone = place?.gone ?? parent.gone;
+    if (body.gone) {
+      body.held = false;
+      return;
+    }
+    if (!place) {
+      if (jumped || !body.held) this.move(body, dynamical);
+      return;
+    }
+    const { path, period, position } = place;
+    // A moon that broke free is placed from where its planet is drawn.
+    const loose = parent.kind === 'planet' && !path;
+    body.held = period === null ? loose && parent.held : tooFast(rate, period);
+    if (body.held && !jumped) return;
+    const at = toScene(this.scratch, position);
+    if (loose) sub(at, at, parent.frame.position);
+    else if (parent.kind === 'planet') sub(at, at, toScene(vec3(), sandbox.places[parent.id]!.position));
+    ellipse.a = path?.a ?? 0;
+    if (path) {
+      toScene(ellipse.p, path.p);
+      toScene(ellipse.q, path.q);
+      ellipse.e = path.e;
+      ellipse.anomaly = path.anomaly;
+      ellipse.behind = path.behind;
+    }
+    const perUnit = KM / orbitFrame.metresPerUnit;
+    moveFrame(frame, set(at, at.x * perUnit, at.y * perUnit, at.z * perUnit));
   }
 
   private turn(body: Body, dynamical: number, universal: number): void {

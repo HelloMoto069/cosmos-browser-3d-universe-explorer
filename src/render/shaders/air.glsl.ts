@@ -125,6 +125,7 @@ export const skyFragment = /* glsl */ `
 ${airPars}
 /** Cosine of the star's half-width in the sky. */
 uniform float uDisc;
+uniform float uDiscShown;
 uniform vec3 uSunDir;
 varying vec3 vRel;
 void main() {
@@ -133,7 +134,7 @@ void main() {
   vec3 color = airlight(vRel, true, through) * uAirGain;
   float toSun = dot(normalize(vRel), uSunDir);
   // Only inside the air: from space the star itself is drawn.
-  if (uAirSize.x < uAirSize.z) color += through * uAirLight * 6.0 * smoothstep(uDisc - (1.0 - uDisc) * 0.15, uDisc, toSun);
+  if (uAirSize.x < uAirSize.z) color += through * uAirLight * 6.0 * uDiscShown * smoothstep(uDisc - (1.0 - uDisc) * 0.15, uDisc, toSun);
   color = soften(color);
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>

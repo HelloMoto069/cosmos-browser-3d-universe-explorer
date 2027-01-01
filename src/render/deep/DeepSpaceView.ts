@@ -84,6 +84,16 @@ export class DeepSpaceView {
     if (this.frame++ % RENAME_EVERY === 0) this.chooseNames(engine);
   }
 
+  get noise(): GalaxyVolume['noise'] {
+    return this.volume.noise;
+  }
+
+  /** Lets the glow be drawn for another camera, given along the camera frame's axes. */
+  readonly pose = (gl: WebGLRenderer, facing: Quatd | null): void => {
+    const { x, y, z, w } = this.axes;
+    this.volume.pose(gl, facing && multiply(quat(), quat(-x, -y, -z, w), facing));
+  };
+
   markers(engine: Engine, view: FrameView): Marker[] {
     const { deep, named } = this;
     const list = this.planets.markers();

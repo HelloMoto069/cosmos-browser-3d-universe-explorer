@@ -23,7 +23,10 @@ export function solveKepler(meanAnomaly: number, e: number): number {
   return E;
 }
 
-/** An ellipse in space: position = p * (cos E - e) + q * sin E, in the units of `a`. */
+/**
+ * An ellipse in space: position = p * (cos E - e) + q * sin E, in the units of `a`. With e >= 1 it
+ * is a hyperbola, for something that leaves: the same, with cosh and sinh, and `p` facing away.
+ */
 export interface Ellipse {
   a: number;
   e: number;
@@ -33,6 +36,8 @@ export interface Ellipse {
   q: Vec3d;
   /** Eccentric anomaly of the body now. */
   anomaly: number;
+  /** How far back along an open path the body has come, in the units of `a`. Nothing if unknown. */
+  behind?: number;
 }
 
 export const ellipse = (): Ellipse => ({ a: 0, e: 0, p: vec3(), q: vec3(), anomaly: 0 });
@@ -60,25 +65,31 @@ export function fromElements(
 }
 
 export function pointAt(out: Vec3d, o: Ellipse, anomaly: number): Vec3d {
-  const c = Math.cos(anomaly) - o.e;
-  const s = Math.sin(anomaly);
+  const c = (o.e < 1 ? Math.cos(anomaly) : Math.cosh(anomaly)) - o.e;
+  const s = o.e < 1 ? Math.sin(anomaly) : Math.sinh(anomaly);
   return set(out, o.p.x * c + o.q.x * s, o.p.y * c + o.q.y * s, o.p.z * c + o.q.z * s);
 }
 
-/** The ellipse a body would follow from position r (km) and velocity v (km/s). */
+/** How large a path is now: its half-width, or for an open one the distance so far. */
+export const pathSize = (o: Ellipse): number => (o.e < 1 ? o.a : Math.max(o.a, o.a * (o.e * Math.cosh(o.anomaly) - 1)));
+
+/** The ellipse, or hyperbola if it is too fast to stay, that a body would follow from position r (km) and velocity v (km/s). */
 export function fromState(out: Ellipse, r: Vec3d, v: Vec3d, gm: number): Ellipse {
   const distance = length(r);
   const h = cross(vec3(), r, v);
-  const a = 1 / (2 / distance - dot(v, v) / gm);
+  // Exactly between the two, a path would be endlessly large.
+  const bound = 2 / distance - dot(v, v) / gm;
+  const a = 1 / (Math.abs(bound) * distance < 1e-9 ? 1e-9 / distance : bound);
   const ev = cross(vec3(), v, h);
   set(ev, ev.x / gm - r.x / distance, ev.y / gm - r.y / distance, ev.z / gm - r.z / distance);
   const e = length(ev);
   const p = e > 1e-12 ? scale(vec3(), ev, 1 / e) : scale(vec3(), r, 1 / distance);
   const q = cross(vec3(), scale(vec3(), h, 1 / length(h)), p);
-  const b = a * Math.sqrt(1 - e * e);
-  out.a = a;
+  const b = Math.abs(a) * Math.sqrt(Math.abs(1 - e * e));
+  out.a = Math.abs(a);
   out.e = e;
-  out.anomaly = Math.atan2(dot(r, q) / b, dot(r, p) / a + e);
+  out.anomaly = e < 1 ? Math.atan2(dot(r, q) / b, dot(r, p) / a + e) : Math.asinh(dot(r, q) / b);
+  // `a` is negative for a hyperbola, which turns `p` round.
   scale(out.p, p, a);
   scale(out.q, q, b);
   return out;

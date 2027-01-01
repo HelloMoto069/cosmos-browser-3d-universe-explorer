@@ -28,3 +28,9 @@ earth.bin: Terrain Tiles. Global ETOPO1 terrain data: U.S. National Oceanic and 
   Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
 moon.bin, mars.bin, mercury.bin: elevation models from NASA's LRO (LOLA), MGS (MOLA) and MESSENGER missions,
   published by USGS Astrogeology.
+
+Nebulae in the app (place, size and most distances)
+Adapted from OpenNGC by Mattia Verga, https://github.com/mattiaverga/OpenNGC
+Licensed under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+Changes: seven objects kept, coordinates turned into degrees, and distances worked out from the listed
+parallaxes or replaced by published ones.

@@ -9,8 +9,9 @@ import {
   type Traveller,
 } from './core/frames';
 import { DeepSpace, galaxyKey, isWithin, type Galaxy } from './deepSpace';
+import { DAYS_PER_YEAR } from './sim/clock';
 import { hashString } from './core/hash';
-import { PARSEC } from './core/units';
+import { AU, PARSEC } from './core/units';
 import { lookRotation, multiply, normalizeQuat, quat, rotate, rotateInverse, type Quatd } from './core/quatd';
 import { addScaled, copy, dot, length, normalize, scale, set, vec3, type Vec3d } from './core/vec3d';
 import { InputController } from './input/InputController';
@@ -22,7 +23,9 @@ import { Flight, MAX_SPEED } from './sim/flight';
 import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
 import { Descent, landingSite, Leveller, nearness, speedLimit } from './sim/hover';
 import { movePlanets, parsePlanetId, type Planet } from './planets';
+import { STANDS, type Loss } from './sandbox';
 import { SolarSystem, type Body } from './solarSystem';
+import { createSpecials, spinAxis, type Special } from './special/specialObjects';
 import { DRIFT_YEARS, type StarCatalog } from './stars/catalog';
 import { UNPLACED_DISTANCE } from './stars/format';
 import { StarSystems, starIndex, type Star } from './stars/starSystems';
@@ -50,7 +53,11 @@ export type Command =
   | { type: 'reverse' }
   | { type: 'changeRate'; steps: number }
   | { type: 'setDate'; unixMs: number }
-  | { type: 'realTime' };
+  | { type: 'realTime' }
+  /** Puts something else where the Sun is, or brings the Sun back. */
+  | { type: 'sandbox'; stand: string | null }
+  /** Look down on the inner Solar System. */
+  | { type: 'overview' };
 
 /** What the camera is aimed at: a body, star, planet, galaxy or test site. */
 interface Target {
@@ -86,11 +93,29 @@ export interface EngineSnapshot {
   tooFast: boolean;
   /** So far from today that the real stars no longer move. */
   starsStopped: boolean;
+  /** What stands in for the Sun, and how the bodies fare. Null in the real Solar System. */
+  sandbox: SandboxSnapshot | null;
   frameName: string;
   frameKind: FrameKind;
   naive: boolean;
   step64: number;
   step32: number;
+}
+
+export interface SandboxSnapshot {
+  stand: string;
+  name: string;
+  /** Simulated seconds since the swap. */
+  elapsed: number;
+  /** Energy gained or lost by rounding, as a share of all energy. */
+  error: number;
+  /** Time waits for the next positions. */
+  waiting: boolean;
+  failed: boolean;
+  losses: Loss[];
+  /** Names of planets on paths that lead away, and whether the Moon has left the Earth. */
+  leaving: string[];
+  moonFree: boolean;
 }
 
 /** Longest step taken in one frame, so a stalled tab does not fling the camera away. */
@@ -123,6 +148,13 @@ const STAR_CHECK = 10;
 const CARRIED_WITHIN = 14_000;
 const FREE_BEYOND = 22_000;
 
+/** Time runs no faster than this in the sandbox, in seconds per second. */
+const SANDBOX_RATE = 100 * DAYS_PER_YEAR * 86_400;
+/** Rate the sandbox starts at, if time was slower: a month per second. */
+const SANDBOX_START = RATES.findIndex((r) => r.label === '1 month/s');
+/** Metres across which the overview fits on screen. */
+const OVERVIEW = 1.9 * AU;
+
 const ORIGIN: Vec3d = { x: 0, y: 0, z: 0 };
 const FORWARD: Vec3d = { x: 0, y: 0, z: -1 };
 const noHeights: LoadHeights = () => Promise.reject(new Error('No height maps here'));
@@ -145,6 +177,8 @@ export class Engine {
   starSystems: StarSystems | null = null;
   /** Generated stars, planets and galaxies. Null in the test scene. */
   readonly deep: DeepSpace | null;
+  /** Our galaxy's black hole, pulsars and nebulae. */
+  readonly specials: Special[];
   readonly generate: Generate;
   /** Faintest magnitude shown, set by the renderer. Decides how many stars are made. */
   faintest = 6.5;
@@ -160,6 +194,8 @@ export class Engine {
   private target: Target;
   /** The date was set by hand, so even held bodies go to their new places. */
   private jumped = false;
+  /** Time rate before the sandbox. */
+  private usualRate = 0;
   private updates = 0;
   private journey: GoTo | Descent | null = null;
   /** A world to descend to once the camera and its heights are there. */
@@ -196,6 +232,7 @@ export class Engine {
     this.test = world === 'test' ? createTestScene() : null;
     this.frames = this.solar?.frames ?? this.test!;
     this.deep = this.solar ? new DeepSpace(this.seed, this.frames.universe, this.frames.galaxy, generate) : null;
+    this.specials = this.solar ? createSpecials(this.frames.galaxy, this.frames.system.position) : [];
     this.solar?.update(this.clock.dynamicalDays, this.clock.daysSinceJ2000);
     this.target = this.findTarget(this.solar ? 'earth' : 'au');
     this.camera = {
@@ -225,6 +262,7 @@ export class Engine {
     for (const command of this.commands) this.run(command);
     this.commands.length = 0;
     this.clock.advance(realSeconds);
+    this.holdSandbox();
     this.moveEverything();
     if (this.updates++ % STAR_CHECK === 0) {
       this.loadStarsNearby();
@@ -251,6 +289,63 @@ export class Engine {
       resolveFrame(this.camera, this.mayEnter);
     }
     this.updateTerrain(dt);
+  }
+
+  /** In the sandbox, time can only run where the orbits have been worked out. */
+  private holdSandbox(): void {
+    const sandbox = this.solar?.sandbox;
+    if (!sandbox) return;
+    const { clock } = this;
+    const days = sandbox.reach(clock.daysSinceJ2000);
+    if (days === clock.daysSinceJ2000) return;
+    clock.daysSinceJ2000 = days;
+    // Nothing comes before the swap.
+    if (clock.reversed && !sandbox.waiting && days <= sandbox.since) clock.paused = true;
+  }
+
+  private startSandbox(id: string): void {
+    const stand = STANDS.find((s) => s.id === id);
+    const { solar, clock } = this;
+    if (!stand || !solar) return;
+    if (!solar.sandbox) this.usualRate = clock.rateIndex;
+    solar.startSandbox(stand, clock.dynamicalDays, clock.daysSinceJ2000, this.generate);
+    clock.rateIndex = Math.max(clock.rateIndex, SANDBOX_START);
+    clock.limit(Math.min(SANDBOX_RATE, solar.sandbox!.fastest));
+    clock.reversed = false;
+    this.target = this.findTarget(this.target.id);
+  }
+
+  private endSandbox(): void {
+    if (!this.solar?.sandbox) return;
+    this.solar.endSandbox();
+    this.clock.limit(Infinity);
+    this.clock.rateIndex = this.usualRate;
+    this.jumped = true;
+    this.target = this.findTarget(this.target.id);
+  }
+
+  /** A new date starts the sandbox afresh from there. */
+  private restartSandbox(): void {
+    const sandbox = this.solar?.sandbox;
+    if (sandbox) this.startSandbox(sandbox.stand.id);
+  }
+
+  private sandboxSnapshot(): SandboxSnapshot | null {
+    const { solar } = this;
+    if (!solar?.sandbox) return null;
+    const { stand, elapsed, error, waiting, failed, losses, places } = solar.sandbox;
+    const planets = solar.bodies.filter((b) => b.kind === 'planet' && !b.gone);
+    return {
+      stand: stand.id,
+      name: stand.name,
+      elapsed,
+      error,
+      waiting,
+      failed,
+      losses: losses.filter((l) => l.at <= elapsed),
+      leaving: planets.filter((b) => places[b.id]!.period === null).map((b) => b.name),
+      moonFree: !places.moon!.gone && places.moon!.path === null,
+    };
   }
 
   /** Puts everything where it is at the clock's time. The camera comes after. */
@@ -442,6 +537,7 @@ export class Engine {
       accuracy: !this.solar || (days >= ACCURATE_FROM && days <= ACCURATE_TO) ? 'good' : days === insideData(days) ? 'lower' : 'approximate',
       tooFast: this.targetTooFast(),
       starsStopped: Math.abs(clock.yearsSinceJ2000) > DRIFT_YEARS && this.catalog !== null,
+      sandbox: this.sandboxSnapshot(),
       frameName: frame.name,
       frameKind: frame.kind,
       naive: this.naive,
@@ -454,7 +550,7 @@ export class Engine {
     const { id } = this.target;
     const planets = this.star(id)?.planets;
     if (planets) return planets.some((p) => p.held);
-    if (!this.solar || galaxyKey(id) !== null || starIndex(id)) return false;
+    if (!this.solar || galaxyKey(id) !== null || starIndex(id) || this.special(id)) return false;
     if (id === 'sun') return this.solar.bodies.some((b) => b.kind === 'planet' && b.held);
     const body = this.planet(id) ?? this.solar.body(id);
     return body.held || body.spinHeld;
@@ -498,6 +594,7 @@ export class Engine {
       case 'setDate':
         this.clock.setUnixMs(command.unixMs);
         this.jumped = true;
+        this.restartSandbox();
         break;
       case 'realTime':
         this.clock.setUnixMs(this.realNow());
@@ -505,6 +602,14 @@ export class Engine {
         this.clock.rateIndex = 0;
         this.clock.reversed = false;
         this.clock.paused = false;
+        this.restartSandbox();
+        break;
+      case 'sandbox':
+        if (command.stand) this.startSandbox(command.stand);
+        else this.endSandbox();
+        break;
+      case 'overview':
+        if (this.solar) this.goTo('sun', true);
         break;
     }
   }
@@ -523,7 +628,17 @@ export class Engine {
     starSystems.prune((s) => s.frame === near || isWithin(camera.frame, s.frame) || isWithin(target.frame, s.frame));
   }
 
+  /** A black hole, pulsar or nebula. */
+  special(id: string): Special | null {
+    return this.specials.find((s) => s.id === id) ?? null;
+  }
+
   private findTarget(id: string): Target {
+    const special = this.special(id);
+    if (special) {
+      const { name, frame, position, radius } = special;
+      return { id, name, frame, focus: position, radius, reachable: true };
+    }
     const planet = this.planet(id);
     if (planet) {
       return { id, name: planet.name, frame: planet.frame, focus: planet.position, radius: planet.radius, reachable: true };
@@ -589,7 +704,7 @@ export class Engine {
 
   /** Whether a target has ground, or air, to fly down to. */
   canDescend(id: string): boolean {
-    return this.solar !== null && (this.planet(id) !== null || this.solar.bodies.some((b) => b.id === id && b.kind !== 'star'));
+    return this.solar !== null && (this.planet(id) !== null || this.solar.bodies.some((b) => b.id === id && b.kind !== 'star' && !b.gone));
   }
 
   private descend(): void {
@@ -601,7 +716,7 @@ export class Engine {
     this.descendTo = id;
   }
 
-  private goTo(id: string): void {
+  private goTo(id: string, overview = false): void {
     if (!this.solar) {
       this.jumpToSite(id);
       return;
@@ -621,12 +736,14 @@ export class Engine {
     addScaled(camera.position, target.focus, offset, 1 / target.frame.metresPerUnit);
     camera.frame = target.frame;
     const from = normalize(vec3(), offset);
-    const { direction, distance } = this.arrivalAt(id, from);
+    const { direction, distance } = overview ? { direction: vec3(0, 0.85, 0.53), distance: this.fit(OVERVIEW, 1.9) } : this.arrivalAt(id, from);
     this.journey = new GoTo(camera, target.focus, direction, distance / target.frame.metresPerUnit);
   }
 
   /** Direction from the target, and distance in metres, at which a journey ends. */
   private arrivalAt(id: string, from: Vec3d): { direction: Vec3d; distance: number } {
+    const special = this.special(id);
+    if (special) return this.specialArrival(special, from);
     const planet = this.planet(id);
     if (planet) {
       const toStar = cameraRelative(vec3(), planet.star.frame, planet.star.position, planet.frame, planet.position);
@@ -637,6 +754,23 @@ export class Engine {
     if (galaxy) return this.galaxyArrival(galaxy, from);
     if (starIndex(id) === 0 || this.star(id) === null) return this.arrival(this.solar!.body(id), from);
     return { direction: arrivalDirection(vec3(), from, null), distance: this.fit(this.target.radius, STAR_FIT) };
+  }
+
+  private specialArrival(special: Special, from: Vec3d): { direction: Vec3d; distance: number } {
+    const { data, viewRadius } = special;
+    if (data.kind === 'nebula') return { direction: from, distance: this.fit(viewRadius, 2.3) };
+    // Across the spin axis of a pulsar, and a little above the disc of a black hole.
+    const axis = data.kind === 'pulsar' ? spinAxis(special, data.spinAxis) : this.discAxis;
+    const lift = data.kind === 'pulsar' ? 0.25 : 0.2;
+    const height = dot(from, axis);
+    const flat = normalize(vec3(), addScaled(vec3(), from, axis, -height));
+    const direction = addScaled(flat, scale(flat, flat, Math.sqrt(1 - lift * lift)), axis, height < 0 ? -lift : lift);
+    return { direction, distance: this.fit(viewRadius, STAR_FIT) };
+  }
+
+  /** What the black hole's disc turns about: made up, the same as our galaxy. Along the galaxy's axes. */
+  get discAxis(): Vec3d {
+    return this.deep!.milkyWay.model.toScene(vec3(), vec3(0, 0, 1));
   }
 
   /** Well above the disc, on the side the camera comes from, so the arms show. */
@@ -653,7 +787,7 @@ export class Engine {
   private arrival(body: Body, from: Vec3d): { direction: Vec3d; distance: number } {
     const sun = this.solar!.sun;
     const toSun = normalize(vec3(), cameraRelative(vec3(), sun.frame, sun.position, body.frame, body.position));
-    const ringed = body.viewRadius !== body.radius;
+    const ringed = body.kind === 'planet' && body.viewRadius !== body.radius;
     const pole = ringed ? rotate(vec3(), body.orientation, vec3(0, 1, 0)) : null;
     const fit = ringed ? 2.7 : 3.3;
     return {
@@ -703,8 +837,9 @@ export class Engine {
     for (const star of this.stars()) movePlanets(star, this.clock.daysSinceJ2000, this.clock.rate);
   }
 
-  private *obstacles(): Generator<Body | Star | Planet> {
-    yield* this.solar!.bodies;
+  private *obstacles(): Generator<Body | Star | Planet | Special> {
+    for (const body of this.solar!.bodies) if (!body.gone) yield body;
+    for (const special of this.specials) if (special.radius > 0) yield special;
     for (const star of this.stars()) {
       yield star;
       yield* star.planets;
@@ -712,7 +847,7 @@ export class Engine {
   }
 
   /** How near the camera may be to a body's centre, in metres. */
-  private closestTo(body: Body | Star | Planet, distance: number, clearance: number): number {
+  private closestTo(body: Body | Star | Planet | Special, distance: number, clearance: number): number {
     const { ground } = this;
     const passing = clearance > CLEARANCE && body.id !== this.target.id;
     let floor = body.radius * CLEARANCE;

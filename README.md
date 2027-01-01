@@ -2,7 +2,7 @@
 
 A browser-based 3D universe explorer. The architecture and roadmap are in [PLAN.md](PLAN.md); sources and licences are in [CREDITS.md](CREDITS.md).
 
-**Status:** Phase 5 (Planet surfaces). The Solar System is real, and so are the 109,400 stars around it. Beyond them, the Milky Way is filled with generated stars and planets, and generated galaxies surround it. You can fly from orbit down to 2 m above the ground of any solid world. Anything generated is labelled "Procedural". The Phase 1 precision test is at `?scene=test`.
+**Status:** Phase 6 (Black hole, pulsars, nebulae and sandbox). The Solar System is real, and so are the 109,400 stars around it. Beyond them, the Milky Way is filled with generated stars and planets, and generated galaxies surround it. You can fly from orbit down to 2 m above the ground of any solid world. Under Places, "Special" lists Sagittarius A*, two pulsars and seven nebulae. The Sandbox panel swaps the Sun for something else. Anything generated is labelled "Procedural". The Phase 1 precision test is at `?scene=test`.
 
 ## Run it
 Needs Node 22.12 or newer.
@@ -28,6 +28,7 @@ npm run data       # measurements from JPL and NAIF, then moon orbits fitted to 
 npm run textures   # surface maps
 npm run heights    # real ground of Earth, the Moon, Mars and Mercury
 npm run stars      # star catalogue and constellation lines
+npm run special    # black hole, pulsars and nebulae
 npm run population # mix of star types, from the star catalogue
 npm run reference  # positions the unit tests compare with
 ```
@@ -45,6 +46,10 @@ npm run reference  # positions the unit tests compare with
 - **Giants:** there is no ground. Descent ends in haze.
 - **Not in the landscape:** trees, buildings, rivers and shadows cast by mountains. Clouds are flat layers. Dry land below sea level is drawn at sea level, and Earth beyond 85° latitude is filled in.
 - **Other galaxies:** all generated, and so is how fast they turn. Real neighbours such as Andromeda are not included, and the space within 5 Mpc is left empty.
+- **Black hole:** the mass and place of Sagittarius A* are measured. Light from the stars and galaxy behind it is bent as relativity says for a hole that does not spin. Nearby planets and moons are not bent, and the effect fades out 50 to 90 horizon radii away. The disc is a likeness: the real gas is very faint. You cannot go inside.
+- **Pulsars:** place, distance, spin period and spin axis are measured. The beams are made up and turn once in 5 seconds, because the real 11 to 30 turns a second would only flicker.
+- **Nebulae:** place, distance and size on the sky come from a catalogue. Their shape, depth and tilt are generated and do not match photographs, and they are as bright as in a long exposure. The Veil, Lagoon and Rosette are missing, because no distance with a source was found.
+- **Sandbox:** Newton's gravity between the Sun's stand-in, the eight planets and the Moon. Other moons keep their old orbits. Only gravity and light change, not weather or life. Time runs at most about 100 years a second, and about 1 for the heaviest hole. The helper light is not real and can be switched off.
 - **Crowded places:** near a galaxy's centre the faintest stars are left out and only the glow shows them.
 - **Fast time:** from real time to 10 million years a second. Whatever would go round more than three times a second is held still and marked "Too fast to show", as it would only flicker. Stars are not born and do not die, and the clock stops a billion years from now.
 - **Not shown yet:** known exoplanets, moons of generated planets, and shadows of moons on planets.

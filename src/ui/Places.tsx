@@ -8,7 +8,7 @@ import type { StarCatalog } from '../engine/stars/catalog';
 import { starId } from '../engine/stars/starSystems';
 import { useUi } from './store';
 
-/** The list of places: the Solar System, the real stars, or what is generated. */
+/** The list of places: the Solar System, real stars, special objects, or what is generated. */
 export function Places({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
   const group = useUi((s) => s.placeGroup);
   const setGroup = useUi((s) => s.setPlaceGroup);
@@ -21,12 +21,16 @@ export function Places({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
         <button type="button" aria-pressed={group === 'stars'} onClick={() => setGroup('stars')}>
           Stars
         </button>
+        <button type="button" aria-pressed={group === 'special'} onClick={() => setGroup('special')}>
+          Special
+        </button>
         <button type="button" aria-pressed={group === 'galaxy'} onClick={() => setGroup('galaxy')}>
           Galaxies
         </button>
       </div>
       {group === 'solar' && <Bodies engine={engine} bodies={bodies} />}
       {group === 'stars' && <Stars engine={engine} />}
+      {group === 'special' && <Specials engine={engine} />}
       {group === 'galaxy' && <Generated engine={engine} />}
       <Display />
     </>
@@ -80,6 +84,34 @@ function Stars({ engine }: { engine: Engine }) {
     return <p className="note">The star catalogue could not be loaded. Reload the page to try again. The Solar System still works.</p>;
   }
   return <StarList engine={engine} catalog={engine.catalog} />;
+}
+
+const KINDS = [
+  ['blackHole', 'Black hole'],
+  ['pulsar', 'Pulsars'],
+  ['nebula', 'Nebulae'],
+] as const;
+
+function Specials({ engine }: { engine: Engine }) {
+  return (
+    <>
+      {KINDS.map(([kind, title]) => (
+        <section key={kind}>
+          <h3>{title}</h3>
+          <ul className="stars">
+            {engine.specials
+              .filter((s) => s.data.kind === kind)
+              .map((s) => (
+                <li key={s.id}>
+                  <Entry engine={engine} id={s.id} name={s.name} />
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+      <p className="note">Real places in the Milky Way. What they look like up close is generated.</p>
+    </>
+  );
 }
 
 const LISTED = 14;

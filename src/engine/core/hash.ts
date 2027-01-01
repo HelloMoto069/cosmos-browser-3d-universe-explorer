@@ -34,6 +34,7 @@ export const SeedPurpose = {
   GalaxyShape: 5,
   Clouds: 6,
   Terrain: 7,
+  Nebulae: 8,
 } as const;
 
 /** Raised whenever the same seed would give different content. */

@@ -11,7 +11,7 @@ import type { ResourceTracker } from '../ResourceTracker';
 import { smoothstep, type FrameView, type Marker } from '../view';
 import { ConstellationLines } from './ConstellationLines';
 import { StarBodies } from './StarBodies';
-import { StarField } from './StarField';
+import { HIDDEN, StarField } from './StarField';
 
 const ORIGIN = vec3();
 /** Names appear for stars this many magnitudes brighter than the faintest shown. */
@@ -61,7 +61,9 @@ export class StarsView {
       const r = engine.relative(vec3(), s.frame, s.position);
       this.nearAt.set(s.index!, scale(r, r, 1 / PARSEC));
     }
-    const near = Array.from(this.nearAt, ([index, at]) => ({ index, at }));
+    const stand = engine.solar?.sandbox?.stand;
+    const look = stand && { magnitude: stand.light?.magnitude ?? HIDDEN, color: stand.light?.color ?? [1, 1, 1] };
+    const near = Array.from(this.nearAt, ([index, at]) => ({ index, at, look: index === 0 ? look : undefined }));
     this.field.update(this.sun, this.axes, near, this.fade, limit, pixelRatio);
     this.lines.update(this.sun, this.axes, this.fade, constellations);
     this.bodies.update(engine, stars, view);

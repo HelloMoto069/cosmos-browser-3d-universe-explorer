@@ -1,12 +1,14 @@
 import { length } from '../engine/core/vec3d';
 import { SOLAR_SYSTEM } from '../engine/sim/bodyData';
+import type { Sandbox, Stand } from '../engine/sandbox';
 import type { Body } from '../engine/solarSystem';
+import { SPECIAL } from '../engine/special/specialObjects';
 import { bodyWorld, gridInfo, isGridId } from '../engine/terrain/surface';
 import { isTextureId, textureInfo } from '../render/TextureStore';
 import { formatDays, formatDistance, formatNumber } from './format';
 
 /** Sourced or directly calculated values only. Nothing is shown when a source is missing. */
-export function factsFor(body: Body): [string, string][] {
+export function factsFor(body: Body, sandbox: Sandbox | null = null): [string, string][] {
   const { radiiKm, gm, rotation, planet, moon, moonFit } = body.data;
   const [a, b, c] = radiiKm as [number, number, number];
   const facts: [string, string][] = [];
@@ -20,16 +22,42 @@ export function factsFor(body: Body): [string, string][] {
   const { parent } = body;
   if (parent) {
     facts.push([
-      `Distance from ${article(parent)}`,
+      sandbox && parent.kind === 'star' ? 'Distance from the middle' : `Distance from ${article(parent)}`,
       formatDistance(length(body.frame.position) * parent.frame.metresPerUnit).join(' '),
     ]);
   }
-  if (planet) facts.push(['Orbit', formatDays((36_525 * 360) / planet.near.rate[3]!)]);
+  const place = sandbox?.places[body.id];
+  if (body.gone) facts.splice(-1, 1, ['Now', 'Swallowed in a collision']);
+  else if (place) facts.push(['Orbit', place.period === null ? 'None, flying away' : formatDays(place.period)]);
+  else if (planet) facts.push(['Orbit', formatDays((36_525 * 360) / planet.near.rate[3]!)]);
   else if (moonFit) facts.push(['Orbit', formatDays(360 / moonFit.longitude[1])]);
   else if (moon) facts.push(['Orbit', formatDays(moon.periodDays)]);
   const spin = rotation.pm[1]!;
   facts.push(['Rotation', `${formatDays(360 / Math.abs(spin))}${body.kind === 'planet' && spin < 0 ? ', backwards' : ''}`]);
   return facts;
+}
+
+/** What is known of a stand-in for the Sun. */
+export function standFacts({ kind, mass, radiusKm, light }: Stand): { rows: [string, string][]; notes: string[]; sources: [string, string][] } {
+  if (kind === 'nothing') return { rows: [['Mass', 'None']], notes: ['With nothing to hold them, the planets keep the speed and direction they had.'], sources: [] };
+  const rows: [string, string][] = [
+    ['Mass', `${mass} × the Sun`],
+    [kind === 'blackHole' ? 'Horizon radius (2GM/c²)' : 'Radius', `${formatNumber(Number(radiusKm.toPrecision(3)))} km`],
+  ];
+  if (light) {
+    rows.push(['Temperature', `${formatNumber(light.temperature)} K`]);
+    return {
+      rows,
+      notes: ['Values of a typical star of this kind. Its light is brightened or dimmed so the planets can be seen.'],
+      sources: [['Table by Pecaut and Mamajek', 'https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt']],
+    };
+  }
+  if (kind === 'neutronStar') {
+    return { rows, notes: ['A city-sized ball. It is hot but too small to light the planets.'], sources: [['Typical radius: NICER, 2021', SPECIAL.neutronStar.url]] };
+  }
+  const notes = ['It has no disc, because no gas falls in. Only the bent light of the stars behind it gives it away.'];
+  if (mass === 1) notes.push('From afar its gravity is the same as the Sun’s, so the orbits do not change. Black holes do not suck things in.');
+  return { rows, notes, sources: [] };
 }
 
 /** The parts of a world that are made up, so nobody takes them for measurements. */
