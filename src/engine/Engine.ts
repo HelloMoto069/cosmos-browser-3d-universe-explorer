@@ -22,6 +22,7 @@ import { RATES, SimClock } from './sim/clock';
 import { Flight, MAX_SPEED } from './sim/flight';
 import { arrivalDirection, GoTo, LookAt } from './sim/goTo';
 import { Descent, landingSite, Leveller, nearness, speedLimit } from './sim/hover';
+import { GENERATOR_VERSION, needsStars, type Place } from './place';
 import { movePlanets, parsePlanetId, type Planet } from './planets';
 import { STANDS, type Loss } from './sandbox';
 import { SolarSystem, type Body } from './solarSystem';
@@ -57,7 +58,9 @@ export type Command =
   /** Puts something else where the Sun is, or brings the Sun back. */
   | { type: 'sandbox'; stand: string | null }
   /** Look down on the inner Solar System. */
-  | { type: 'overview' };
+  | { type: 'overview' }
+  /** Go back to a place at once, without a flight. */
+  | { type: 'restore'; place: Place };
 
 /** What the camera is aimed at: a body, star, planet, galaxy or test site. */
 interface Target {
@@ -79,6 +82,8 @@ export interface EngineSnapshot {
   targetId: string;
   targetName: string;
   travelling: boolean;
+  /** A saved or shared place is being loaded. */
+  opening: boolean;
   /** Height above the ground or water of the world below, in metres. Null when none is near. */
   height: number | null;
   /** Null when no world is near enough to show its ground. */
@@ -135,6 +140,9 @@ const TOO_FAST = 0.6;
 /** A body that moves further than this share of its frame per update cannot capture the camera. */
 const CAPTURE_SHARE = 0.05;
 
+/** Seconds to wait for the ground or orbits of a restored place before showing it anyway. */
+const OPENING_PATIENCE = 20;
+
 /** Arrival distance from a star or planet, in radii. */
 const STAR_FIT = 3.3;
 /** The same for a galaxy, whose outer parts are faint. */
@@ -154,6 +162,8 @@ const SANDBOX_RATE = 100 * DAYS_PER_YEAR * 86_400;
 const SANDBOX_START = RATES.findIndex((r) => r.label === '1 month/s');
 /** Metres across which the overview fits on screen. */
 const OVERVIEW = 1.9 * AU;
+
+const REPLACES_OPENING = new Set<Command['type']>(['goTo', 'descend', 'overview', 'setDate', 'realTime', 'sandbox', 'restore', 'stop']);
 
 const ORIGIN: Vec3d = { x: 0, y: 0, z: 0 };
 const FORWARD: Vec3d = { x: 0, y: 0, z: -1 };
@@ -191,7 +201,17 @@ export class Engine {
   /** Width over height, set by the renderer so arrivals fit narrow screens. */
   aspect = 16 / 9;
 
+  /** Jump to places instead of flying there, for people who get sick from motion. */
+  instant = false;
+  /** Hears whether a restored place could be found. */
+  onRestored: (place: Place, found: boolean) => void = () => {};
+
   private target: Target;
+  /** A place to restore that still needs the star file. */
+  private wanted: Place | null = null;
+  private noStars = false;
+  /** Keeps a restored camera still until its surroundings have loaded. */
+  private hold: { frame: Frame; position: Vec3d; orientation: Quatd; days: number; seconds: number } | null = null;
   /** The date was set by hand, so even held bodies go to their new places. */
   private jumped = false;
   /** Time rate before the sandbox. */
@@ -249,7 +269,13 @@ export class Engine {
   /** Adds the real stars. Everything else works without them. */
   addStars(catalog: StarCatalog): void {
     this.catalog = catalog;
+    this.noStars = false;
     this.starSystems = new StarSystems(catalog, this.frames.galaxy, this.frames.system.position, this.seed);
+  }
+
+  /** The star file will not come. Places that need it cannot be found. */
+  starsFailed(): void {
+    this.noStars = true;
   }
 
   /** The UI talks to the engine only through here. Commands run at the start of the next update. */
@@ -261,7 +287,8 @@ export class Engine {
   update(realSeconds: number): void {
     for (const command of this.commands) this.run(command);
     this.commands.length = 0;
-    this.clock.advance(realSeconds);
+    if (this.wanted && (this.catalog || this.noStars || !needsStars(this.wanted))) this.restore(this.wanted);
+    if (!this.hold) this.clock.advance(realSeconds);
     this.holdSandbox();
     this.moveEverything();
     if (this.updates++ % STAR_CHECK === 0) {
@@ -278,7 +305,8 @@ export class Engine {
     }
     this.findGround();
     this.startDescent();
-    if (this.journey) {
+    if (this.hold) this.keepHold(dt);
+    else if (this.journey) {
       if (this.leaving) this.leaving.seconds += dt;
       if (this.journey.step(this.camera, dt, this.rest < 1)) this.endJourney();
       this.keepClear(this.journey ? PASSING_CLEARANCE : CLEARANCE);
@@ -296,9 +324,11 @@ export class Engine {
     const sandbox = this.solar?.sandbox;
     if (!sandbox) return;
     const { clock } = this;
-    const days = sandbox.reach(clock.daysSinceJ2000);
-    if (days === clock.daysSinceJ2000) return;
+    sandbox.hurry = this.hold !== null;
+    const wanted = this.hold?.days ?? clock.daysSinceJ2000;
+    const days = sandbox.reach(wanted);
     clock.daysSinceJ2000 = days;
+    if (days === wanted) return;
     // Nothing comes before the swap.
     if (clock.reversed && !sandbox.waiting && days <= sandbox.since) clock.paused = true;
   }
@@ -328,6 +358,106 @@ export class Engine {
   private restartSandbox(): void {
     const sandbox = this.solar?.sandbox;
     if (sandbox) this.startSandbox(sandbox.stand.id);
+  }
+
+  /** The view as it is now, or null in the test scene. */
+  place(): Place | null {
+    if (!this.solar) return null;
+    if (this.wanted) return this.wanted;
+    const { camera, clock, solar, target, flight } = this;
+    const { sandbox } = solar;
+    return {
+      version: GENERATOR_VERSION,
+      frame: camera.frame.id,
+      position: { ...camera.position },
+      orientation: { ...camera.orientation },
+      target: target.id,
+      unixMs: this.hold ? SimClock.toUnixMs(this.hold.days) : clock.unixMs,
+      paused: clock.paused,
+      logSpeed: flight.logSpeed,
+      sandbox: sandbox && { stand: sandbox.stand.id, since: SimClock.toUnixMs(sandbox.since) },
+    };
+  }
+
+  /** The frame with this id, loading what it belongs to. Null if there is none. */
+  private frameOf(id: string): Frame | null {
+    const { frames, solar, deep } = this;
+    const top = Object.values(frames).find((f) => f.id === id);
+    if (top) return top;
+    const world = id.endsWith('/ground') ? id.slice(0, -'/ground'.length) : null;
+    const body = solar?.bodies.find((b) => b.id === (world ?? id) && b.kind !== 'star');
+    const planet = this.planet(world ?? id);
+    if (world !== null) return body || planet ? this.groundOf((body ?? planet)!).frame : null;
+    const system = id.startsWith('system:') ? id.slice('system:'.length) : null;
+    if (system !== null) return this.star(/^\d+$/.test(system) ? `star:${system}` : system)?.frame ?? null;
+    return body?.frame ?? planet?.frame ?? this.special(id)?.frame ?? (galaxyKey(id) === null ? null : deep?.galaxy(id)?.frame) ?? null;
+  }
+
+  /** Puts time, the sandbox and the camera back, then holds them until the surroundings are there. */
+  private restore(place: Place): void {
+    this.wanted = null;
+    if (!this.solar) return;
+    const { clock, camera } = this;
+    let frame: Frame | null = null;
+    let target: Target | null = null;
+    try {
+      frame = this.frameOf(place.frame);
+      target = this.findTarget(place.target);
+    } catch {
+      // An id that leads nowhere.
+    }
+    if (!frame || !target) return this.onRestored(place, false);
+    this.journey = null;
+    this.descendTo = null;
+    this.leaving = null;
+    this.turn = null;
+    this.rolled = false;
+    this.endSandbox();
+    clock.setUnixMs(place.sandbox?.since ?? place.unixMs);
+    clock.rateIndex = 0;
+    clock.reversed = false;
+    this.jumped = true;
+    if (place.sandbox) {
+      this.moveEverything();
+      this.startSandbox(place.sandbox.stand);
+      clock.rateIndex = 0;
+    }
+    clock.paused = place.paused;
+    this.target = this.findTarget(place.target);
+    placeTraveller(camera, frame, place.position, place.orientation);
+    this.flight.setLogSpeed(place.logSpeed);
+    const days = Math.max(place.sandbox ? this.solar.sandbox!.since : -Infinity, SimClock.toDays(place.unixMs));
+    this.hold = { frame, position: { ...place.position }, orientation: { ...place.orientation }, days, seconds: 0 };
+    this.onRestored(place, true);
+  }
+
+  /** Loads the ground again with the current `terrainDetail`, without moving the camera. */
+  refreshGround(): void {
+    const { ground, terrain, camera, clock } = this;
+    if (!ground || !terrain) return;
+    terrain.close();
+    this.terrain = new TerrainStreamer(ground, this.generate, this.terrainDetail);
+    if (this.journey || this.hold) return;
+    this.hold = { frame: camera.frame, position: { ...camera.position }, orientation: { ...camera.orientation }, days: clock.daysSinceJ2000, seconds: 0 };
+  }
+
+  private keepHold(dt: number): void {
+    const { camera, ground, terrain, solar } = this;
+    const hold = this.hold!;
+    hold.seconds += dt;
+    placeTraveller(camera, hold.frame, hold.position, hold.orientation);
+    const late = hold.seconds > OPENING_PATIENCE;
+    if (solar!.sandbox && !solar!.sandbox.failed && this.clock.daysSinceJ2000 !== hold.days) {
+      // A long run of the sandbox has no time limit: the date would be wrong.
+      hold.seconds = 0;
+      return;
+    }
+    const standing = hold.frame.kind === 'ground' && ground?.solid;
+    const settled = !standing || ground.state === 'failed' || (terrain?.ready && this.rest < 1);
+    if (!settled && !late) return;
+    this.hold = null;
+    this.keepClear(CLEARANCE);
+    resolveFrame(camera, this.mayEnter);
   }
 
   private sandboxSnapshot(): SandboxSnapshot | null {
@@ -522,6 +652,7 @@ export class Engine {
       targetId: target.id,
       targetName: target.name,
       travelling: this.journey !== null || this.descendTo !== null,
+      opening: this.hold !== null || this.wanted !== null,
       height: this.ground && Number.isFinite(this.height) ? Math.max(0, this.height) : null,
       terrain: this.ground && {
         name: this.ground.host.name,
@@ -557,6 +688,8 @@ export class Engine {
   }
 
   private run(command: Command): void {
+    // A new journey or date replaces a place that is still loading.
+    if (REPLACES_OPENING.has(command.type)) this.wanted = this.hold = null;
     switch (command.type) {
       case 'select':
         this.target = this.findTarget(command.id);
@@ -610,6 +743,9 @@ export class Engine {
         break;
       case 'overview':
         if (this.solar) this.goTo('sun', true);
+        break;
+      case 'restore':
+        this.wanted = command.place;
         break;
     }
   }
@@ -738,6 +874,9 @@ export class Engine {
     const from = normalize(vec3(), offset);
     const { direction, distance } = overview ? { direction: vec3(0, 0.85, 0.53), distance: this.fit(OVERVIEW, 1.9) } : this.arrivalAt(id, from);
     this.journey = new GoTo(camera, target.focus, direction, distance / target.frame.metresPerUnit);
+    if (!this.instant) return;
+    this.journey.step(camera, Infinity);
+    this.endJourney();
   }
 
   /** Direction from the target, and distance in metres, at which a journey ends. */

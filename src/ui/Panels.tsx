@@ -1,24 +1,30 @@
-import type { ReactNode } from 'react';
 import type { Engine } from '../engine/Engine';
 import { Places } from './Places';
+import { Rows } from './Rows';
 import { Sandbox } from './Sandbox';
+import { Saved } from './Saved';
+import { Settings } from './Settings';
 import { formatMB, formatStep } from './format';
 import { useUi, type PanelId } from './store';
 
 const TABS: { id: PanelId; label: string }[] = [
   { id: 'places', label: 'Places' },
+  { id: 'saved', label: 'Saved' },
   { id: 'sandbox', label: 'Sandbox' },
-  { id: 'controls', label: 'Controls' },
+  { id: 'settings', label: 'Settings' },
   { id: 'debug', label: 'Debug' },
 ];
 
-export function Panels({ engine }: { engine: Engine }) {
+/** Tabs that make no sense in the test scene. */
+const SPACE_ONLY = new Set<PanelId>(['saved', 'sandbox']);
+
+export function Panels({ engine, retryStars }: { engine: Engine; retryStars: () => void }) {
   const panel = useUi((s) => s.panel);
   const toggle = useUi((s) => s.togglePanel);
   return (
     <aside className="panels">
       <nav aria-label="Panels">
-        {TABS.filter((t) => t.id !== 'sandbox' || engine.solar).map((t) => (
+        {TABS.filter((t) => engine.solar || !SPACE_ONLY.has(t.id)).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -32,9 +38,10 @@ export function Panels({ engine }: { engine: Engine }) {
       </nav>
       {panel && (
         <section id="panel" className="panel" aria-label={TABS.find((t) => t.id === panel)?.label}>
-          {panel === 'places' && (engine.solar ? <Places engine={engine} bodies={engine.solar.bodies} /> : <Sites engine={engine} />)}
+          {panel === 'places' && (engine.solar ? <Places engine={engine} bodies={engine.solar.bodies} retryStars={retryStars} /> : <Sites engine={engine} />)}
+          {panel === 'saved' && engine.solar && <Saved engine={engine} />}
           {panel === 'sandbox' && engine.solar && <Sandbox engine={engine} />}
-          {panel === 'controls' && <Controls engine={engine} />}
+          {panel === 'settings' && <Settings engine={engine} />}
           {panel === 'debug' && <Debug />}
         </section>
       )}
@@ -79,49 +86,6 @@ function Sites({ engine }: { engine: Engine }) {
   );
 }
 
-const KEYS: [string, string][] = [
-  ['Click', 'Select'],
-  ['Double-click or G', 'Go there'],
-  ['B', 'Descend to the ground'],
-  ['V', 'Turn to the selection'],
-  ['Drag', 'Look around'],
-  ['W A S D', 'Forward, left, back, right'],
-  ['R / F', 'Up / down'],
-  ['Q / E', 'Roll'],
-  ['Scroll or − / =', 'Cruise speed'],
-  ['Shift', '10× boost'],
-  ['X', 'Full stop'],
-  ['Space', 'Pause time'],
-  [', / .', 'Slower / faster time'],
-  ['Backspace', 'Reverse time'],
-  ['L', 'Lock mouse, Esc to release'],
-];
-const TOUCH: [string, string][] = [
-  ['Tap', 'Select'],
-  ['Double-tap', 'Go there'],
-  ['Stick', 'Move'],
-  ['One finger', 'Look around'],
-  ['Twist', 'Roll'],
-  ['Pinch or ruler', 'Cruise speed'],
-];
-
-function Controls({ engine }: { engine: Engine }) {
-  const locked = useUi((s) => s.mouseLocked);
-  return (
-    <>
-      <div className="for-mouse">
-        <Rows rows={KEYS} />
-        <button type="button" className="action" onClick={() => engine.input.toggleLock()}>
-          {locked ? 'Release mouse' : 'Lock mouse'}
-        </button>
-      </div>
-      <div className="for-touch">
-        <Rows rows={TOUCH} />
-      </div>
-    </>
-  );
-}
-
 function Debug() {
   const perf = useUi((s) => s.perf);
   const hud = useUi((s) => s.hud);
@@ -143,18 +107,5 @@ function Debug() {
         ['Position step, 32-bit', formatStep(hud.step32)],
       ]}
     />
-  );
-}
-
-function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
-  return (
-    <dl className="rows">
-      {rows.map(([k, v], i) => (
-        <div key={i}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

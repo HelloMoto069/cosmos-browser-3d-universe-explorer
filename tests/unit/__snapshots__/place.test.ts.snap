@@ -1,0 +1,21 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`makes the same universe as when the version was last raised 1`] = `
+{
+  "names": [
+    "PS 6XUN2E",
+    "PS NYNM7A",
+    "PS JYNBLQ",
+    "PS 4BC8CN",
+    "PS KSZYC2",
+  ],
+  "planets": [
+    "lava9155646,lava4020520,lava7689932,rock4459517",
+    "lava3154109,lava2857360,lava5178942,lava5487163",
+    "lava15128690,lava5975640,rock4660891,gasGiant55835223",
+    "lava3573866,rock5001439,desert7877950,desert13366523,rock3893782,ice2606892",
+    "lava4110741,lava8338327,lava8312851,rock3241710,desert6435244",
+  ],
+  "version": 1,
+}
+`;

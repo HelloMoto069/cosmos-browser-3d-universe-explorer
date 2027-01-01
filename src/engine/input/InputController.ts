@@ -120,7 +120,8 @@ export class InputController {
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+    // Letters typed into a box or used to choose from a list do not move the camera.
+    if (e.target instanceof HTMLSelectElement || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
     if (e.code === 'Minus') this.pending.speedDelta -= SPEED_PER_KEY;
     else if (e.code === 'Equal') this.pending.speedDelta += SPEED_PER_KEY;
     else if (e.code === 'KeyL' && !e.repeat) this.toggleLock();

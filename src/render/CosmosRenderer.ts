@@ -86,6 +86,31 @@ export class CosmosRenderer {
     gl.render(this.main, this.mainCamera);
   }
 
+  /**
+   * Draws the view at another size into a canvas of its own, names included. Draw a normal frame
+   * right after, since this clears the one on screen.
+   */
+  capture(width: number, height: number, longest: number | null, options: DisplayOptions): HTMLCanvasElement {
+    const { gl } = this;
+    const usual = gl.getPixelRatio();
+    const most = Math.min(gl.capabilities.maxTextureSize, longest ?? Infinity);
+    const ratio = longest === null ? usual : most / Math.max(width, height);
+    const canvas = document.createElement('canvas');
+    try {
+      gl.setPixelRatio(ratio);
+      this.render(width, height, options, 0);
+      canvas.width = gl.domElement.width;
+      canvas.height = gl.domElement.height;
+      const c = canvas.getContext('2d');
+      if (!c) throw new Error('There is not enough memory for a picture of this size');
+      c.drawImage(gl.domElement, 0, 0);
+      if (options.labels) this.labels?.draw(c, ratio);
+    } finally {
+      gl.setPixelRatio(usual);
+    }
+    return canvas;
+  }
+
   /** The body or star at a point on the canvas, in CSS pixels. */
   pick(x: number, y: number): string | null {
     const id = this.labels?.pick(x, y) ?? null;

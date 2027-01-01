@@ -7,9 +7,22 @@
     <meta name="description" content="Fly through a 3D universe in your browser." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <title>Cosmos</title>
+    <style>
+      /* Shown until the app itself has loaded. */
+      body { margin: 0; background: #020308; }
+      .first { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: #98a2b0; font: 14px/1.5 ui-sans-serif, 'Avenir Next', 'Segoe UI', Roboto, sans-serif; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p class="first" role="status">Loading Cosmos…</p></div>
+    <noscript><p class="first">Cosmos needs JavaScript. Turn it on and reload the page.</p></noscript>
+    <script>
+      // If the app's own file cannot be fetched, nothing else is there to say so.
+      addEventListener('error', function (e) {
+        var first = document.querySelector('#root .first');
+        if (e.target && e.target.tagName === 'SCRIPT' && first) first.textContent = 'Cosmos could not be loaded. Check your connection and reload the page.';
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

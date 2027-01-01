@@ -2,7 +2,7 @@
 
 A browser-based 3D universe explorer. The architecture and roadmap are in [PLAN.md](PLAN.md); sources and licences are in [CREDITS.md](CREDITS.md).
 
-**Status:** Phase 6 (Black hole, pulsars, nebulae and sandbox). The Solar System is real, and so are the 109,400 stars around it. Beyond them, the Milky Way is filled with generated stars and planets, and generated galaxies surround it. You can fly from orbit down to 2 m above the ground of any solid world. Under Places, "Special" lists Sagittarius A*, two pulsars and seven nebulae. The Sandbox panel swaps the Sun for something else. Anything generated is labelled "Procedural". The Phase 1 precision test is at `?scene=test`.
+**Status:** all seven planned phases are built. The Solar System is real, and so are the 109,400 stars around it. Beyond them, the Milky Way is filled with generated stars and planets, and generated galaxies surround it. You can fly from orbit down to 2 m above the ground of any solid world. Under Places, "Special" lists Sagittarius A*, two pulsars and seven nebulae. The Sandbox panel swaps the Sun for something else. You can search for any place, save places, share a link to the exact view and take pictures. Anything generated is labelled "Procedural". The Phase 1 precision test is at `?scene=test`.
 
 ## Run it
 Needs Node 22.12 or newer.
@@ -52,6 +52,8 @@ npm run reference  # positions the unit tests compare with
 - **Sandbox:** Newton's gravity between the Sun's stand-in, the eight planets and the Moon. Other moons keep their old orbits. Only gravity and light change, not weather or life. Time runs at most about 100 years a second, and about 1 for the heaviest hole. The helper light is not real and can be switched off.
 - **Crowded places:** near a galaxy's centre the faintest stars are left out and only the glow shows them.
 - **Fast time:** from real time to 10 million years a second. Whatever would go round more than three times a second is held still and marked "Too fast to show", as it would only flicker. Stars are not born and do not die, and the clock stops a billion years from now.
+- **Links and saved places:** they keep position, direction and date. If the generator changes in a later version, generated stars, planets and ground can differ, and the app says so. Saved places stay in the browser they were saved in.
+- **Search:** generated stars and galaxies are found only while you are near them.
 - **Not shown yet:** known exoplanets, moons of generated planets, and shadows of moons on planets.
 
 ## Controls
@@ -66,5 +68,7 @@ npm run reference  # positions the unit tests compare with
 | Q / E | Roll |
 | Scroll, or - / = | Cruise speed |
 | Shift / X | 10× boost / full stop |
+| / | Search |
+| P | Photo mode, Esc to leave |
 
 On touch screens: tap selects, double-tap goes there, the Descend button lands, left stick moves, one finger looks, twist rolls, pinch or the ruler changes speed.

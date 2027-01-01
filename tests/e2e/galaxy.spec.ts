@@ -139,7 +139,7 @@ test('still shows the real sky when background threads fail', async ({ page }) =
   await page.getByRole('button', { name: 'Galaxies' }).click();
   await expect(page.getByText('None close by.')).toBeVisible();
   await page.getByRole('button', { name: 'Stars', exact: true }).click();
-  await expect(page.getByLabel('Find a star')).toBeVisible();
+  await expect(page.getByLabel('Find a place')).toBeVisible();
   expect(crashes).toEqual([]);
 });
 

@@ -74,7 +74,7 @@ export function specialFacts({ data, size }: Special): SpecialFacts {
   return {
     subtitle: kind,
     measured: [
-      ['Catalogue', data.catalogue],
+      ['Catalogue', data.messier ? `${data.catalogue}, ${data.messier}` : data.catalogue],
       ['Distance from the Sun', ly(data.distancePc)],
       ['Width on the sky', data.arcminutes[0] === data.arcminutes[1] ? `${data.arcminutes[0]}′` : `${data.arcminutes[0]}′ × ${data.arcminutes[1]}′`],
       ['Size', across],

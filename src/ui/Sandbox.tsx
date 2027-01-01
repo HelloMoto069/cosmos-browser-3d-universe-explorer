@@ -11,7 +11,7 @@ const WORST_ERROR = 1e-4;
 export function Sandbox({ engine }: { engine: Engine }) {
   const now = useUi((s) => s.hud?.sandbox ?? null);
   const helper = useUi((s) => s.helperLight);
-  const setDisplay = useUi((s) => s.setDisplay);
+  const setDisplay = useUi((s) => s.set);
   const nameOf = (id: string) => engine.solar!.body(id).name;
   const dark = now !== null && STANDS.find((s) => s.id === now.stand)!.light === null;
   return (

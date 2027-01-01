@@ -83,6 +83,7 @@ export function Hud({ engine }: { engine: Engine }) {
 /** Says so when the ground cannot be shown, or there is none. */
 function GroundStatus() {
   const text = useUi(({ hud }) => {
+    if (hud?.opening) return 'Opening the place…';
     const t = hud?.terrain;
     if (!t) return null;
     if (t.state === 'failed') return `The ground of ${t.name} could not be loaded, so it stays a smooth ball.`;

@@ -134,6 +134,8 @@ export class Sandbox {
   error = 0;
   /** True when the clock had to wait for the next positions. */
   waiting = true;
+  /** Works ahead as fast as it can, to catch up with a saved date. */
+  hurry = false;
   private epochs: Epoch[];
   private chunks: Chunk[] = [];
   private busy = false;
@@ -243,7 +245,7 @@ export class Sandbox {
 
   /** Asks for the next stretch of time in the direction the clock runs, and lets go of old ones. */
   private work(rate: number): void {
-    const perSecond = Math.abs(rate) / this.step;
+    const perSecond = (this.hurry ? 10 * this.fastest : Math.abs(rate)) / this.step;
     const [low, high] = [this.chunks[0]?.start ?? 0, this.chunks.at(-1)?.end ?? 0];
     const back = rate < 0;
     while (this.chunks.length > 2) {

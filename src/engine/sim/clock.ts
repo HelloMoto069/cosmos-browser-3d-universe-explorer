@@ -70,7 +70,15 @@ export class SimClock {
   }
 
   get unixMs(): number {
-    return J2000_UNIX_MS + this.daysSinceJ2000 * DAY_MS;
+    return SimClock.toUnixMs(this.daysSinceJ2000);
+  }
+
+  static toUnixMs(days: number): number {
+    return J2000_UNIX_MS + days * DAY_MS;
+  }
+
+  static toDays(unixMs: number): number {
+    return (unixMs - J2000_UNIX_MS) / DAY_MS;
   }
 
   get yearsSinceJ2000(): number {
@@ -108,7 +116,7 @@ export class SimClock {
   setUnixMs(unixMs: number): void {
     if (!Number.isFinite(unixMs)) return;
     const clamped = Math.min(MAX_UNIX_MS, Math.max(MIN_UNIX_MS, unixMs));
-    this.daysSinceJ2000 = (clamped - J2000_UNIX_MS) / DAY_MS;
+    this.daysSinceJ2000 = SimClock.toDays(clamped);
     this.carry = 0;
   }
 }

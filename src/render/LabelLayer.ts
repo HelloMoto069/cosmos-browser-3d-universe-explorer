@@ -14,7 +14,7 @@ type Size = Pick<FrameView, 'width' | 'height'>;
 
 const HEIGHT = 18;
 /** Interface parts that names must not run under, and how often to look where they are. */
-const UI_PARTS = '.info header, .info-body, .panel, .panels, .hud';
+const UI_PARTS = '.info header, .info-body, .panel, .panels, .hud, .photo-bar';
 const UI_CHECK_FRAMES = 20;
 
 /**
@@ -91,6 +91,23 @@ export class LabelLayer {
       if (score < best) [best, id] = [score, m.id];
     }
     return id;
+  }
+
+  /** Writes the names now on screen into a picture. */
+  draw(c: CanvasRenderingContext2D, scale: number): void {
+    c.save();
+    c.scale(scale, scale);
+    c.textBaseline = 'middle';
+    c.shadowColor = '#020308';
+    c.shadowBlur = 4 * scale;
+    for (const l of this.labels.values()) {
+      if (!l.shown) continue;
+      const style = getComputedStyle(l.element);
+      c.font = `${style.fontSize} ${style.fontFamily}`;
+      c.fillStyle = style.color;
+      c.fillText(l.name, l.x, l.y + HEIGHT / 2);
+    }
+    c.restore();
   }
 
   /** True when a body's disc is in front of the point, so nothing behind it can be picked. */

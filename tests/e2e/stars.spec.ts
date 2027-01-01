@@ -7,12 +7,12 @@ async function openStars(page: Page): Promise<string[]> {
   await expect(page.getByTestId('distance')).toContainText('km');
   if ((await page.locator('.panel').count()) === 0) await page.getByRole('button', { name: 'Places' }).click();
   await page.getByRole('button', { name: 'Stars', exact: true }).click();
-  await expect(page.getByLabel('Find a star')).toBeVisible();
+  await expect(page.getByLabel('Find a place')).toBeVisible();
   return errors;
 }
 
 async function pick(page: Page, query: string, name: string): Promise<void> {
-  await page.getByLabel('Find a star').fill(query);
+  await page.getByLabel('Find a place').fill(query);
   await page.locator('.stars').getByRole('button', { name, exact: true }).first().click();
   await expect(page.locator('.info h2')).toHaveText(name);
 }
@@ -27,7 +27,7 @@ async function goTo(page: Page): Promise<void> {
 
 /** Turns to the selection with V. The canvas is focused first, so the search box does not eat it. */
 async function lookAt(page: Page): Promise<void> {
-  await page.getByLabel('Find a star').blur();
+  await page.getByLabel('Find a place').blur();
   await page.keyboard.press('KeyV');
   await page.waitForTimeout(3500);
 }
@@ -115,7 +115,7 @@ test.describe('phone', () => {
   test('searches and travels to a star', async ({ page }) => {
     const errors = await openStars(page);
     await shot(page, 'phone-stars');
-    await page.getByLabel('Find a star').fill('sirius');
+    await page.getByLabel('Find a place').fill('sirius');
     await page.locator('.stars').getByRole('button', { name: 'Sirius', exact: true }).tap();
     await page.getByRole('button', { name: 'Places' }).tap();
     await goTo(page);

@@ -123,7 +123,7 @@ test.describe('phone', () => {
     await page.mouse.up();
     await expect.poll(() => text(page, 'speed')).toMatch(/^0\.00/);
 
-    await page.getByRole('button', { name: 'Controls' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByText('Twist')).toBeVisible();
     await shot(page, 'phone-panel');
     expect(errors).toEqual([]);

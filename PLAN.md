@@ -3,7 +3,7 @@
 ## Context
 Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a planet's surface to other galaxies. The branding, UI and code are original, and content is always labelled Real or Procedural. The workspace is empty, so this is a from-scratch build in seven phases, each ending in a stop for your go-ahead.
 
-**Status:** Phases 1 to 6 are built. Phase 7 waits for your go-ahead.
+**Status:** All seven phases are built.
 
 ## Findings that shape the plan
 | Checked | Result | Consequence |
@@ -172,3 +172,12 @@ Cosmos is a browser-only 3D universe explorer. You can fly without a cut from a 
 - Only the nebula that looks largest is drawn in full. The others are small pictures, redrawn when seen from a new side.
 - Sandbox paths are worked out ahead in a worker. If the clock catches up with them it waits, so a wrong place is never shown.
 - The galaxy's glow is now dimmed near the centre, where it used to fill the screen with white.
+
+## Changes from the plan in Phase 7
+- A link holds the frame, position, direction, target, date, cruise speed and sandbox. It sits after the `#`, which browsers do not send to a server. It is cleared from the address bar once opened, because the camera then moves on.
+- Time always starts at normal speed when a place is opened, or stays paused if it was paused.
+- A sandbox is not stored but worked out again from the day it began, so it can take some seconds to open.
+- One test holds a sample of generated stars and planets. If it changes, `GENERATOR_VERSION` has to be raised, so that old links warn. It does not cover the ground.
+- Search covers real places everywhere, but generated ones only nearby. Their names are made from where they are and cannot be looked up backwards.
+- The quality presets choose between two levels of detail, plus how sharp the picture is. Clouds are layers in all of them.
+- Controls moved into Settings, next to quality and "Jump instead of flying". The jump is on from the start for people who ask their system for less motion.

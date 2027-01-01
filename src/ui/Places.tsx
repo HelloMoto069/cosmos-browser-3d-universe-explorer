@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { Engine } from '../engine/Engine';
 import { MEGAPARSEC } from '../engine/core/units';
 import { distance } from '../engine/core/vec3d';
@@ -6,32 +6,38 @@ import { galaxyId, galaxyName } from '../engine/deepSpace';
 import type { Body } from '../engine/solarSystem';
 import type { StarCatalog } from '../engine/stars/catalog';
 import { starId } from '../engine/stars/starSystems';
-import { useUi } from './store';
+import { SearchBox, SearchResults } from './Search';
+import { useUi, type PlaceGroup } from './store';
 
 /** The list of places: the Solar System, real stars, special objects, or what is generated. */
-export function Places({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
+const GROUPS: [PlaceGroup, string][] = [
+  ['solar', 'Solar System'],
+  ['stars', 'Stars'],
+  ['special', 'Special'],
+  ['galaxy', 'Galaxies'],
+];
+
+export function Places({ engine, bodies, retryStars }: { engine: Engine; bodies: Body[]; retryStars: () => void }) {
+  const query = useUi((s) => s.query);
   const group = useUi((s) => s.placeGroup);
   const setGroup = useUi((s) => s.setPlaceGroup);
+  const searching = query.trim() !== '';
   return (
     <>
+      <SearchBox engine={engine} />
+      {/* Stays while searching, as the way back to the lists. */}
       <div className="segments" role="group" aria-label="Kind of place">
-        <button type="button" aria-pressed={group === 'solar'} onClick={() => setGroup('solar')}>
-          Solar System
-        </button>
-        <button type="button" aria-pressed={group === 'stars'} onClick={() => setGroup('stars')}>
-          Stars
-        </button>
-        <button type="button" aria-pressed={group === 'special'} onClick={() => setGroup('special')}>
-          Special
-        </button>
-        <button type="button" aria-pressed={group === 'galaxy'} onClick={() => setGroup('galaxy')}>
-          Galaxies
-        </button>
+        {GROUPS.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={!searching && group === id} onClick={() => setGroup(id)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {group === 'solar' && <Bodies engine={engine} bodies={bodies} />}
-      {group === 'stars' && <Stars engine={engine} />}
-      {group === 'special' && <Specials engine={engine} />}
-      {group === 'galaxy' && <Generated engine={engine} />}
+      {searching && <SearchResults engine={engine} query={query} />}
+      {!searching && group === 'solar' && <Bodies engine={engine} bodies={bodies} />}
+      {!searching && group === 'stars' && <Stars engine={engine} retry={retryStars} />}
+      {!searching && group === 'special' && <Specials engine={engine} />}
+      {!searching && group === 'galaxy' && <Generated engine={engine} />}
       <Display />
     </>
   );
@@ -77,11 +83,18 @@ function Bodies({ engine, bodies }: { engine: Engine; bodies: Body[] }) {
   );
 }
 
-function Stars({ engine }: { engine: Engine }) {
+function Stars({ engine, retry }: { engine: Engine; retry: () => void }) {
   const status = useUi((s) => s.stars);
   if (status === 'loading') return <p className="note">Loading the star catalogue…</p>;
   if (status === 'failed' || !engine.catalog) {
-    return <p className="note">The star catalogue could not be loaded. Reload the page to try again. The Solar System still works.</p>;
+    return (
+      <>
+        <p className="note">The star catalogue could not be loaded. The Solar System still works.</p>
+        <button type="button" className="action" onClick={retry}>
+          Try again
+        </button>
+      </>
+    );
   }
   return <StarList engine={engine} catalog={engine.catalog} />;
 }
@@ -117,7 +130,6 @@ function Specials({ engine }: { engine: Engine }) {
 const LISTED = 14;
 
 function StarList({ engine, catalog }: { engine: Engine; catalog: StarCatalog }) {
-  const [query, setQuery] = useState('');
   const { nearest, brightest } = useMemo(() => {
     const named = Object.keys(catalog.text.names).map(Number).filter((i) => i !== 0 && catalog.hasDistance(i));
     return {
@@ -126,7 +138,6 @@ function StarList({ engine, catalog }: { engine: Engine; catalog: StarCatalog })
       nearest: named.toSorted((a, b) => catalog.distance(a) - catalog.distance(b)).slice(0, LISTED),
     };
   }, [catalog]);
-  const matches = useMemo(() => catalog.search(query), [catalog, query]);
   const list = (indices: number[]) => (
     <ul className="stars">
       {indices.map((i) => (
@@ -138,24 +149,10 @@ function StarList({ engine, catalog }: { engine: Engine; catalog: StarCatalog })
   );
   return (
     <>
-      <input
-        type="text"
-        className="search"
-        aria-label="Find a star"
-        placeholder="Sirius, Alpha Ori, HIP 87937"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      {query.trim() ? (
-        matches.length > 0 ? list(matches.map((m) => m.index)) : <p className="note">No star with that name in the catalogue.</p>
-      ) : (
-        <>
-          <h3>Nearest with a name</h3>
-          {list(nearest)}
-          <h3>Brightest from Earth</h3>
-          {list(brightest)}
-        </>
-      )}
+      <h3>Nearest with a name</h3>
+      {list(nearest)}
+      <h3>Brightest from Earth</h3>
+      {list(brightest)}
       <p className="note">{(catalog.count - 1).toLocaleString('en')} real stars. Any planets around them are procedural.</p>
     </>
   );
@@ -210,7 +207,7 @@ function Generated({ engine }: { engine: Engine }) {
 }
 
 function Display() {
-  const { orbits, labels, constellations, faintest, setDisplay } = useUi();
+  const { orbits, labels, constellations, faintest, set } = useUi();
   const toggles = [
     ['Orbits', 'orbits', orbits],
     ['Names', 'labels', labels],
@@ -221,7 +218,7 @@ function Display() {
       <div className="switches">
         {toggles.map(([label, key, on]) => (
           <label key={key} className="switch">
-            <input type="checkbox" checked={on} onChange={(e) => setDisplay({ [key]: e.target.checked })} />
+            <input type="checkbox" checked={on} onChange={(e) => set({ [key]: e.target.checked })} />
             <strong>{label}</strong>
           </label>
         ))}
@@ -234,7 +231,7 @@ function Display() {
           max="10"
           step="0.5"
           value={faintest}
-          onChange={(e) => setDisplay({ faintest: Number(e.target.value) })}
+          onChange={(e) => set({ faintest: Number(e.target.value) })}
         />
       </label>
     </div>

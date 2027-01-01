@@ -166,5 +166,5 @@ const GREEK_NAMES: Record<string, string> = {
 const spellGreek = (text: string): string => text.replace(/[α-ω]/g, (c) => GREEK_NAMES[c] ?? c);
 
 /** Lower case, without accents, spaces or punctuation. */
-const plain = (text: string): string =>
+export const plain = (text: string): string =>
   text.normalize('NFKD').toLowerCase().replace(/[^a-z0-9α-ω]/g, '');

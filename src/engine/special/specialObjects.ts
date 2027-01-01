@@ -24,7 +24,7 @@ interface OnSky extends Placed {
 export type HoleData = Placed & { kind: 'blackHole'; mass: number };
 export type PulsarData = OnSky & { kind: 'pulsar'; periodMs: number; periodFrom: string; spinAxis: [number, number]; spinFrom: string };
 export type NebulaShape = 'cloud' | 'shell' | 'remnant';
-export type NebulaData = OnSky & { kind: 'nebula'; shape: NebulaShape; catalogue: string; arcminutes: [number, number] };
+export type NebulaData = OnSky & { kind: 'nebula'; shape: NebulaShape; catalogue: string; messier?: string; arcminutes: [number, number] };
 export type SpecialData = HoleData | PulsarData | NebulaData;
 
 export const SPECIAL = raw as unknown as { catalogue: string; neutronStar: { mass: number; radiusKm: number; url: string }; objects: SpecialData[] };

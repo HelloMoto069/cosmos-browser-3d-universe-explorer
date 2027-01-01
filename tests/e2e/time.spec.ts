@@ -53,7 +53,7 @@ const changed = (page: Page, a: Buffer, b: Buffer) =>
 test('stars drift out of their constellations', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('button', { name: 'Stars' }).click();
-  await page.getByLabel('Find a star').fill('Alioth');
+  await page.getByLabel('Find a place').fill('Alioth');
   await page.getByRole('button', { name: /Alioth/ }).first().click();
   await expect(page.locator('.info h2')).toHaveText('Alioth');
   await page.locator('canvas').click({ position: { x: 640, y: 80 } });

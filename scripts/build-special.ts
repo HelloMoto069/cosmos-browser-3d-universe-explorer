@@ -39,6 +39,7 @@ const NEBULAE = [
     kind: 'nebula',
     shape,
     catalogue: ngc.replace(/^NGC0*/, 'NGC '),
+    ...(value('M') ? { messier: `M ${Number(value('M'))}` } : {}),
     ra: degrees(value('RA'), 15),
     dec: degrees(value('Dec'), 1),
     /** Full width and height on the sky, in arcminutes. */
